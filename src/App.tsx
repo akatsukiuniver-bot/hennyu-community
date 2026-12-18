@@ -150,14 +150,14 @@ const SHOWCASE_FEATURES = [
   {
     id: 0,
     appTag: '本体アプリ機能 ① / ホーム・マイページ・体験記',
-    badge: '志望校カウントダウン ＆ 合否判定・全1,765件の体験記',
-    title: '第1〜第3志望の合否判定・日程管理と、1,765件の合格体験記を収録',
+    badge: '志望校カウントダウン ＆ 合否判定・全毎日増える体験記',
+    title: '第1〜第3志望の合否判定・日程管理と、毎日自動で増える合格体験記を収録',
     description:
-      'TOEIC・席次・個人平均点・勉強時間から志望校別の合否判定（S/A/B判定・ポイント算出）を自動計算。試験日カウントダウン、出願・対策ToDo、募集要項PDF保存に加え、ZENPEN・note・オンライン編入学院など計1,765件の合格体験記とGoogle検索連動AIの最新入試ニュースも閲覧できます。',
+      'TOEIC・席次・個人平均点・勉強時間から志望校別の合否判定（S/A/B判定・ポイント算出）を自動計算。試験日カウントダウン、出願・対策ToDo、募集要項PDF保存に加え、ZENPEN・note・オンライン編入学院など計毎日自動で増える合格体験記とGoogle検索連動AIの最新入試ニュースも閲覧できます。',
     points: [
       '第1〜第3志望の試験日カウントダウン＆出願締切・参考書期限カレンダー',
       'TOEIC・席次・平均点・勉強時間から志望校ごとの合否判定を自動算出',
-      '全1,765件の合格体験記データベース＆Google検索連動AIの最新募集要項ニュース',
+      '全毎日自動で増える合格体験記データベース＆Google検索連動AIの最新募集要項ニュース',
     ],
   },
   {
@@ -427,7 +427,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
 
           <Reveal delay={100}>
             <h1 className="mx-auto mt-7 max-w-3xl text-3xl font-bold leading-[1.4] tracking-wide sm:text-5xl sm:leading-[1.35]">
-              個人のAI対策と1,765件の体験記、
+              個人のAI対策と毎日増える体験記、
               <br />
               <span className="bg-gradient-to-r from-emerald-300 via-cyan-200 to-white bg-clip-text text-transparent">
                 さらに同じ学校の仲間との情報共有をひとつに。
@@ -607,7 +607,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                 step: 'STEP 02',
                 tag: '本体アプリ',
                 title: '体験記分析 ＆ 4科目AI対策',
-                desc: '1,765件の合格体験記データから目標TOEICを分析し、数学・TOEIC・音声模擬面接・AI小論文添削で実力を高めます。',
+                desc: '毎日自動で増える合格体験記データから目標TOEICを分析し、数学・TOEIC・音声模擬面接・AI小論文添削で実力を高めます。',
                 icon: Bot,
               },
               {
@@ -842,7 +842,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
 
 // スクロール位置に応じて切り替わる4種類の実機再現UIプレビューカード
 function FeatureScreenMock({ step }: { step: number }) {
-  // 0: ホーム / 合否判定 / カレンダー / 体験記1,765件（実機のダーク×エメラルドUI再現）
+  // 0: ホーム / 合否判定 / カレンダー / 体験記毎日自動収集（実機のダーク×エメラルドUI再現）
   if (step === 0) {
     return (
       <div className="space-y-3 rounded-2xl bg-[#0B1220] p-4 text-white ring-1 ring-white/10 transition-all duration-500">
