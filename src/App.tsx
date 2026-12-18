@@ -900,7 +900,7 @@ function FeatureScreenMock({ step }: { step: number }) {
         {/* 体験記＆AIニュースサマリー */}
         <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#111927] px-3.5 py-2.5 text-xs">
           <div>
-            <p className="font-bold text-white">全収録体験記 1,765件</p>
+            <p className="font-bold text-white">合格体験記データベース（毎日自動増加中）</p>
             <p className="text-[10px] text-slate-400">ZENPEN 638件 ・ note 760件 ・ オンライン編入学院 279件</p>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
