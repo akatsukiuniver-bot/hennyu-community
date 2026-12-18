@@ -1722,6 +1722,35 @@ function CommunityBoard({
               </li>
             </ul>
           </section>
+          <section className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 p-4 text-white shadow-md ring-1 ring-emerald-500/30">
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-400/30">
+                舞鶴高専生限定・非公開
+              </span>
+            </div>
+            <p className="mt-2.5 text-sm font-bold tracking-wide text-white">
+              高専編入サポート（個人対策アプリ）
+            </p>
+            <p className="mt-1.5 text-xs leading-6 text-slate-300">
+              合否判定・受験カレンダー・TOEIC分析・音声AI模擬面接・小論文添削が使える専用アプリです。
+            </p>
+            <a
+              href=""
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-emerald-400"
+            >
+              専用アプリを開く（学内認証）
+              <ChevronRight size={14} />
+            </a>
+            <div className="mt-3 rounded-xl bg-white/5 p-3 text-[11px] leading-5 text-slate-300 ring-1 ring-white/10">
+              <p className="font-bold text-emerald-300">スマホにインストールする方法</p>
+              <p className="mt-1">・iPhone (Safari): 共有ボタン →「ホーム画面に追加」</p>
+              <p>・Android (Chrome): メニュー →「アプリをインストール」</p>
+              <p className="mt-1 text-[10px] text-slate-400">※今後の機能アップデートも自動で反映されます。</p>
+            </div>
+          </section>
+
           <section className="rounded-2xl bg-indigo-50 p-4 text-sm leading-7 text-indigo-950 ring-1 ring-indigo-100">
             個人情報や未公開の入試問題の無断転載は避け、出典が分かる形で共有してください。
           </section>
