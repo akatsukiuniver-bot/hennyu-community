@@ -1,0 +1,39 @@
+﻿@import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --color-ink: #102027;
+  --color-brand: #0f766e;
+  --color-brand-deep: #115e59;
+  --color-paper: #f3f6f4;
+  --color-line: #d7e0dc;
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(15, 118, 110, 0.16), transparent 55%),
+    radial-gradient(900px 420px at 100% 0%, rgba(245, 158, 11, 0.12), transparent 50%),
+    var(--color-paper);
+  color: var(--color-ink);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+::selection {
+  background: #99f6e4;
+}
