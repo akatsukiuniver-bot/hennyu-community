@@ -1735,7 +1735,7 @@ function CommunityBoard({
               合否判定・受験カレンダー・TOEIC分析・音声AI模擬面接・小論文添削が使える専用アプリです。
             </p>
             <a
-              href=""
+              href="https://hennyu-v2-rbvs-peach.vercel.app"
               target="_blank"
               rel="noreferrer"
               className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-emerald-400"
