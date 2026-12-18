@@ -1,4 +1,4 @@
-export interface SchoolSession {
+﻿export interface SchoolSession {
   email: string;
   schoolDomain: string;
   schoolName: string;
@@ -144,6 +144,16 @@ export function validateAcademicEmail(rawEmail: string): {
       schoolDomain: '',
       schoolName: '',
       error: '学内専用ドメイン（*.ac.jp / *.ed.jp）のメールアドレスのみ利用できます。',
+    };
+  }
+
+  const ALLOWED_SCHOOL_DOMAINS = ['maizuru-ct.ac.jp'];
+  if (!ALLOWED_SCHOOL_DOMAINS.includes(schoolDomain)) {
+    return {
+      valid: false,
+      schoolDomain: '',
+      schoolName: '',
+      error: 'このコミュニティは舞鶴工業高等専門学校の学生専用です。対象外のメールアドレスは利用できません。',
     };
   }
 
