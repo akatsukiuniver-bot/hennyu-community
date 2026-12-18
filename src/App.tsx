@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowDown,
-  Award,
   BookOpen,
   Bot,
   Calendar,
@@ -21,7 +20,6 @@ import {
   Newspaper,
   Paperclip,
   PenTool,
-  Pin,
   RefreshCw,
   School,
   Search,
