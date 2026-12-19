@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock3,
+  ExternalLink,
   FileText,
   Flame,
   GraduationCap,
@@ -25,6 +26,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   ThumbsUp,
   Trash2,
@@ -378,25 +380,33 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
             <button
               type="button"
               onClick={() => scrollToSection('features')}
-              className="hidden text-xs font-medium text-slate-300 transition hover:text-white sm:inline-block"
+              className="hidden text-xs font-medium text-slate-300 transition hover:text-white md:inline-block"
             >
               アプリ機能紹介
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('ecosystem')}
+              onClick={() => scrollToSection('app-install')}
               className="hidden text-xs font-medium text-slate-300 transition hover:text-white sm:inline-block"
             >
-              使い方・連携
+              アプリ導入・使い方
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('login-section')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-indigo-600/30 transition hover:bg-indigo-500"
+              className="hidden text-xs font-medium text-slate-300 transition hover:text-white sm:inline-block"
             >
-              学内ルームへ入室
-              <ChevronRight size={14} />
+              学内コミュニティ
             </button>
+            <a
+              href="https://hennyu-v2-rbvs-peach.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/25 transition hover:from-emerald-400 hover:to-teal-400"
+            >
+              対策アプリを開く
+              <ExternalLink size={13} />
+            </a>
           </nav>
         </div>
       </header>
@@ -443,15 +453,16 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
           </Reveal>
 
           <Reveal delay={300}>
-            <div className="mt-10 flex flex-col items-center justify-center gap-3.5 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => scrollToSection('login-section')}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-500 to-indigo-600 px-8 py-4 text-sm font-bold tracking-wide text-white shadow-xl shadow-indigo-600/30 transition hover:from-indigo-400 hover:to-indigo-500 sm:w-auto"
+            <div className="mt-10 flex flex-col items-center justify-center gap-3.5 sm:flex-row sm:flex-wrap">
+              <a
+                href="https://hennyu-v2-rbvs-peach.vercel.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 px-8 py-4 text-sm font-bold tracking-wide text-slate-950 shadow-xl shadow-emerald-500/25 transition hover:from-emerald-300 hover:to-teal-300 sm:w-auto"
               >
-                学内ルームへログインする
-                <ChevronRight size={16} />
-              </button>
+                編入対策アプリを開く（舞鶴高専限定）
+                <ExternalLink size={16} />
+              </a>
               <button
                 type="button"
                 onClick={() => scrollToSection('features')}
@@ -460,7 +471,18 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                 実際のアプリ画面・機能を見る
                 <ArrowDown size={15} className="text-emerald-300" />
               </button>
+              <button
+                type="button"
+                onClick={() => scrollToSection('login-section')}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-indigo-600/85 px-6 py-4 text-sm font-semibold text-white ring-1 ring-indigo-400/40 backdrop-blur-md transition hover:bg-indigo-500 sm:w-auto"
+              >
+                学内コミュニティへ入室
+                <ChevronRight size={15} />
+              </button>
             </div>
+            <p className="mt-4 text-xs text-slate-400">
+              ※ 対策アプリ・学内コミュニティともに舞鶴高専の学内メール（@g.maizuru-ct.ac.jp）認証が必要です
+            </p>
           </Reveal>
         </div>
       </section>
@@ -579,7 +601,117 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
         </div>
       </section>
 
-      {/* 3. 2つのアプリの使い分け ＆ 4ステップ活用フロー */}
+      {/* 3. はじめ方：対策アプリの起動＆ホーム画面追加（PWAガイド） */}
+      <section
+        id="app-install"
+        className="border-t border-white/10 bg-gradient-to-b from-slate-950 via-[#0b1526] to-slate-950 py-20 text-white sm:py-28"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <Reveal className="text-center">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-emerald-400">
+              <Smartphone size={14} />
+              Get Started in 2 Steps
+            </p>
+            <h2 className="mt-3 text-2xl font-bold sm:text-4xl">まずは対策アプリを開いて、ホーム画面に追加しよう</h2>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-300">
+              App Store や Google Play からのダウンロードは不要です。ブラウザで開いてホーム画面に追加するだけで、
+              通知・フルスクリーン表示の専用アプリとしてすぐ使い始められます。
+            </p>
+          </Reveal>
+
+          <div className="mt-12 grid gap-6 lg:grid-cols-2">
+            {/* Step 1: 対策アプリを開く ＆ PWA追加 */}
+            <Reveal>
+              <div className="flex h-full flex-col justify-between rounded-3xl border border-emerald-400/35 bg-gradient-to-br from-emerald-950/40 via-slate-900/90 to-slate-900 p-7 shadow-2xl sm:p-9">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-full bg-emerald-500/20 px-3.5 py-1 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">
+                      STEP 1 / 個人対策アプリを使う
+                    </span>
+                    <span className="text-xs text-slate-400">iPhone / Android / PC 対応</span>
+                  </div>
+                  <h3 className="mt-4 text-xl font-bold text-white sm:text-2xl">
+                    編入対策アプリを開き、ホーム画面に追加
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-7 text-slate-300">
+                    下のボタンからアプリを開き、舞鶴高専のメールアドレス（<code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-emerald-200">@g.maizuru-ct.ac.jp</code>）に届く確認コードを入力するだけで利用開始できます。
+                  </p>
+
+                  <div className="mt-5 space-y-2.5 rounded-2xl border border-white/10 bg-slate-950/60 p-4 text-xs leading-6 text-slate-300">
+                    <p className="font-bold text-emerald-300">📱 スマホのホーム画面への追加方法（10秒）</p>
+                    <p>
+                      <strong className="text-white">iPhone (Safari):</strong> 画面下の共有アイコン（□↑）→「ホーム画面に追加」をタップ
+                    </p>
+                    <p>
+                      <strong className="text-white">Android (Chrome):</strong> 右上の「︙」メニュー →「ホーム画面に追加（アプリをインストール）」をタップ
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-7">
+                  <a
+                    href="https://hennyu-v2-rbvs-peach.vercel.app"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 px-6 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:from-emerald-300 hover:to-teal-300"
+                  >
+                    編入対策アプリを今すぐ開く
+                    <ExternalLink size={16} />
+                  </a>
+                </div>
+              </div>
+            </Reveal>
+
+            {/* Step 2: 学内限定コミュニティに入る */}
+            <Reveal delay={120}>
+              <div className="flex h-full flex-col justify-between rounded-3xl border border-indigo-400/35 bg-gradient-to-br from-indigo-950/40 via-slate-900/90 to-slate-900 p-7 shadow-2xl sm:p-9">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-full bg-indigo-500/20 px-3.5 py-1 text-xs font-bold text-indigo-300 ring-1 ring-indigo-400/30">
+                      STEP 2 / 学内限定コミュニティに入る
+                    </span>
+                    <span className="text-xs text-slate-400">舞鶴高専生限定ルーム</span>
+                  </div>
+                  <h3 className="mt-4 text-xl font-bold text-white sm:text-2xl">
+                    同じ学校の仲間・先輩と過去問や体験談を共有
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-7 text-slate-300">
+                    対策アプリのホーム画面にある「🏫 学内限定コミュニティを開く」ボタン、または下のログインフォームから入室できます。同じ学内ドメイン認証のメンバーだけのクローズドな掲示板です。
+                  </p>
+
+                  <ul className="mt-5 space-y-2.5 rounded-2xl border border-white/10 bg-slate-950/60 p-4 text-xs leading-6 text-slate-300">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-indigo-400" />
+                      <span>過去問PDF（最大15MB）・口頭試問レポート・参考リンクを共有</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-indigo-400" />
+                      <span>推薦・学力・TOEIC・志望校別のカテゴリ検索で欲しい情報に即アクセス</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-indigo-400" />
+                      <span>一度ログインすれば次回以降もワンタップで入室可能</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="mt-7">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('login-section')}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-indigo-600 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-indigo-600/25 transition hover:from-indigo-400 hover:to-indigo-500"
+                  >
+                    下のフォームから学内コミュニティへ入室
+                    <ArrowDown size={16} />
+                  </button>
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. 2つのアプリの使い分け ＆ 4ステップ活用フロー */}
       <section
         id="ecosystem"
         className="border-t border-white/10 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 py-20 text-white sm:py-28"
