@@ -1290,7 +1290,7 @@ function CommunityBoard({
     }
   }, [voiceMode]);
 
-  const cachedModelRef = useRef<string>('gemini-2.5-flash');
+  const cachedModelRef = useRef<string>('gemini-3.5-flash-lite');
 
   const stopAllJarvisAudio = () => {
     speechQueueRef.current = [];
@@ -1560,7 +1560,7 @@ function CommunityBoard({
         return { role: m.role === 'assistant' ? 'model' : 'user', parts };
       });
 
-      const model = cachedModelRef.current || 'gemini-2.5-flash';
+      const model = cachedModelRef.current || 'gemini-3.5-flash-lite';
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
         {
