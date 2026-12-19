@@ -1301,7 +1301,7 @@ function CommunityBoard({
     }
   }, [voiceMode]);
 
-  const cachedModelRef = useRef<string>('gemini-3.5-flash-lite');
+  const cachedModelRef = useRef<string>('gemini-2.5-flash'); void cachedModelRef;
   const ttsAudioPromiseQueueRef = useRef<Array<Promise<ArrayBuffer | null>>>([]);
 
   const normalizeJapaneseForSpeech = (raw: string): string => {
@@ -1323,22 +1323,14 @@ function CommunityBoard({
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      if (kind === 'boot') {
-        osc.frequency.setValueAtTime(420, now);
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
-      } else if (kind === 'scan') {
-        osc.frequency.setValueAtTime(640, now);
-        osc.frequency.exponentialRampToValueAtTime(520, now + 0.1);
-      } else {
-        osc.frequency.setValueAtTime(580, now);
-        osc.frequency.exponentialRampToValueAtTime(920, now + 0.12);
-      }
-      gain.gain.setValueAtTime(0.04, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.frequency.setValueAtTime(kind === 'boot' ? 440 : 580, now);
+      osc.frequency.exponentialRampToValueAtTime(kind === 'boot' ? 880 : 920, now + 0.13);
+      gain.gain.setValueAtTime(0.035, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.17);
+      osc.stop(now + 0.16);
     } catch {}
   };
 
@@ -1358,91 +1350,48 @@ function CommunityBoard({
     setIsSpeaking(false);
   };
 
-  const pcm16ToWavArrayBuffer = (pcmBytes: Uint8Array, sampleRate = 24000): ArrayBuffer => {
-    const buffer = new ArrayBuffer(44 + pcmBytes.length);
-    const view = new DataView(buffer);
-    const writeStr = (offset: number, s: string) => {
-      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
-    };
-    writeStr(0, 'RIFF');
-    view.setUint32(4, 36 + pcmBytes.length, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, 'data');
-    view.setUint32(40, pcmBytes.length, true);
-    new Uint8Array(buffer, 44).set(pcmBytes);
-    return buffer;
-  };
-
-  const fetchCinematicVoiceBuffer = async (exactFullText: string): Promise<ArrayBuffer | null> => {
-    const activeKey = (
-      geminiApiKey ||
-      (typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '' : '')
-    ).trim();
-    if (!activeKey) return null;
-
-    // 映画のJARVISそのものの落ち着いた知性・重厚バリトン・英国執事のような品格ある発声を指示
-    const styledPrompt = `映画アイアンマンのAI執事JARVIS（ジャービス）として、落ち着きと知性のある重厚な低音男性ボイスで、感情を込めすぎず品格のある自然な日本語の抑揚・間で読み上げてください：\n${exactFullText}`;
-
-    try {
-      const res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
-        {
+  // ローカルVOICEVOX (50021) / AivisSpeech (10101) が起動していればそちらで人間レベルの音声合成を行う
+  const tryLocalNeuralTts = async (exactSubtitleText: string): Promise<ArrayBuffer | null> => {
+    const endpoints = [
+      { base: 'http://127.0.0.1:50021', speaker: 13 }, // VOICEVOX: 青山龍星（重厚バリトン）
+      { base: 'http://127.0.0.1:10101', speaker: 888753760 }, // AivisSpeech
+    ];
+    for (const ep of endpoints) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 600);
+        const qRes = await fetch(
+          `${ep.base}/audio_query?text=${encodeURIComponent(exactSubtitleText)}&speaker=${ep.speaker}`,
+          { method: 'POST', signal: controller.signal }
+        );
+        clearTimeout(timer);
+        if (!qRes.ok) continue;
+        const queryJson = await qRes.json();
+        queryJson.speedScale = 1.08;
+        queryJson.pitchScale = -0.02;
+        const sRes = await fetch(`${ep.base}/synthesis?speaker=${ep.speaker}`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': activeKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: styledPrompt }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: jarvisVoiceName || 'Fenrir',
-                  },
-                },
-              },
-            },
-          }),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(queryJson),
+        });
+        if (sRes.ok) {
+          return await sRes.arrayBuffer();
         }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inlineData?.data) return null;
-
-      const binary = atob(inlineData.data);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-
-      if (inlineData.mimeType && inlineData.mimeType.includes('wav')) {
-        return bytes.buffer;
-      }
-      return pcm16ToWavArrayBuffer(bytes, 24000);
-    } catch {
-      return null;
+      } catch {}
     }
+    return null;
   };
 
-  const playBrowserFallbackPromise = (fullText: string): Promise<void> => {
+  const playBrowserNeuralPromise = (exactSubtitleText: string): Promise<void> => {
     return new Promise((resolve) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         resolve();
         return;
       }
-      const utter = new SpeechSynthesisUtterance(fullText);
+      const utter = new SpeechSynthesisUtterance(exactSubtitleText);
       utter.lang = 'ja-JP';
-      utter.rate = 1.04;
-      utter.pitch = 0.90;
+      utter.rate = 1.06;
+      utter.pitch = 0.92;
       let voices = window.speechSynthesis.getVoices();
       if (!voices.length) {
         window.speechSynthesis.onvoiceschanged = () => {};
@@ -1460,9 +1409,10 @@ function CommunityBoard({
     });
   };
 
-  const speakJarvis = async (text: string) => {
-    const cleanFull = normalizeJapaneseForSpeech(text);
-    if (!cleanFull || voiceMuted) {
+  // 字幕(exactSubtitle)と発話内容を100%同一文字列に固定して再生する
+  const speakJarvis = async (exactSubtitle: string) => {
+    const cleanExact = normalizeJapaneseForSpeech(exactSubtitle);
+    if (!cleanExact || voiceMuted) {
       if (voiceModeRef.current) startJarvisListening();
       return;
     }
@@ -1471,53 +1421,26 @@ function CommunityBoard({
     const genId = ttsGenerationIdRef.current;
     isQueueSpeakingRef.current = true;
     setIsSpeaking(true);
-    setActiveSpokenText(cleanFull);
+    setActiveSpokenText(cleanExact);
     playJarvisTacticalTone('boot');
     try { recognitionRef.current?.stop(); } catch {}
 
     try {
-      const wavBuffer = await fetchCinematicVoiceBuffer(cleanFull);
+      const localWav = await tryLocalNeuralTts(cleanExact);
       if (genId !== ttsGenerationIdRef.current) return;
 
-      if (wavBuffer) {
+      if (localWav) {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        if (!activeAudioCtxRef.current) {
-          activeAudioCtxRef.current = new AudioCtx();
-        }
+        if (!activeAudioCtxRef.current) activeAudioCtxRef.current = new AudioCtx();
         const ctx = activeAudioCtxRef.current;
         if (ctx.state === 'suspended') await ctx.resume();
-
-        const audioBuffer = await ctx.decodeAudioData(wavBuffer.slice(0));
+        const audioBuffer = await ctx.decodeAudioData(localWav.slice(0));
         if (genId !== ttsGenerationIdRef.current) return;
 
         await new Promise<void>((resolve) => {
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
-          source.playbackRate.value = 1.03;
-          if (typeof source.detune !== 'undefined') {
-            source.detune.value = -210;
-          }
-
-          // 映画のJARVISの重厚な胸声＋わずかなホログラム空間の奥行き
-          const lowShelf = ctx.createBiquadFilter();
-          lowShelf.type = 'lowshelf';
-          lowShelf.frequency.value = 135;
-          lowShelf.gain.value = 6.0;
-
-          const presence = ctx.createBiquadFilter();
-          presence.type = 'peaking';
-          presence.frequency.value = 2500;
-          presence.Q.value = 1.1;
-          presence.gain.value = 2.8;
-
-          const compressor = ctx.createDynamicsCompressor();
-          compressor.threshold.value = -16;
-          compressor.ratio.value = 3.2;
-
-          source.connect(lowShelf);
-          lowShelf.connect(presence);
-          presence.connect(compressor);
-          compressor.connect(ctx.destination);
+          source.connect(ctx.destination);
           activeAudioSourceRef.current = source;
           source.onended = () => {
             activeAudioSourceRef.current = null;
@@ -1526,11 +1449,11 @@ function CommunityBoard({
           source.start(0);
         });
       } else {
-        await playBrowserFallbackPromise(cleanFull);
+        await playBrowserNeuralPromise(cleanExact);
       }
     } catch {
       if (genId === ttsGenerationIdRef.current) {
-        await playBrowserFallbackPromise(cleanFull);
+        await playBrowserNeuralPromise(cleanExact);
       }
     }
 
@@ -1769,179 +1692,231 @@ function CommunityBoard({
     return lines.join('\n');
   };
 
-  const askUltron = async (promptText?: string, contextText?: string, speakReply = false) => {
-    const q = (promptText ?? ultronInput).trim();
-    if (!q || ultronLoading) return;
-    const activeCtx = contextText !== undefined ? contextText : ultronContext;
-    if (contextText !== undefined) setUltronContext(contextText);
-    const nextMsgs = [...ultronMessages, { role: 'user' as const, content: q }];
-    setUltronMessages(nextMsgs);
-    if (!promptText) setUltronInput('');
-    setUltronLoading(true);
-    stopAllJarvisAudio();
+  // 純粋JavaScriptによる実データ検索（AIの嘘・ハルシネーションを完全排除）
+  const searchRealCommunityArchives = (query: string) => {
+    if (typeof posts === 'undefined' || !Array.isArray(posts) || posts.length === 0) return [];
+    const tokens = cleanSearchPhrase(query)
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+    if (tokens.length === 0) return posts.slice(0, 3);
 
-    const activeKey = (
+    const scored = posts
+      .map((p: any) => {
+        const hay = `${p.title || ''} ${p.category || ''} ${p.body || p.content || ''} ${p.attachmentPdfName || ''}`.toLowerCase();
+        let score = 0;
+        for (const tk of tokens) {
+          if (hay.includes(tk.toLowerCase())) score += 1;
+        }
+        return { post: p, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
+
+    return scored.slice(0, 4).map((x) => x.post);
+  };
+
+  // マルチLLM分散ルーター（OpenRouter(Claude等) / Groq(Llama-3.3-70B) / Gemini を自動分散・無停止切替）
+  const queryDistributedBrain = async (systemPrompt: string, userPrompt: string): Promise<string> => {
+    const geminiKey = (
       geminiApiKey ||
       (typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '' : '')
     ).trim();
+    const groqKey = (
+      typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_groq_api_key_v1') || '' : ''
+    ).trim();
+    const openRouterKey = (
+      typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_openrouter_api_key_v1') || '' : ''
+    ).trim();
 
-    if (!activeKey) {
-      const msg = 'APIキーがまだ設定されていないようです。右上のキー設定からGemini APIキーを入力してください。';
-      setUltronMessages((prev) => [...prev, { role: 'assistant', content: msg }]);
-      if (speakReply || voiceModeRef.current) speakJarvis(msg);
-      setUltronLoading(false);
-      return;
+    // 1. OpenRouter (Claude 3.5 Sonnet / DeepSeek / Llama 3.3 70B 等) が設定されていれば最優先で高精度推論
+    if (openRouterKey) {
+      try {
+        const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${openRouterKey}`,
+          },
+          body: JSON.stringify({
+            model: 'anthropic/claude-3.5-sonnet',
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+            temperature: 0.3,
+          }),
+        });
+        if (orRes.ok) {
+          const orData = await orRes.json();
+          const text = orData?.choices?.[0]?.message?.content;
+          if (text) return text;
+        }
+      } catch {}
     }
 
-    try {
-      const liveAppContext = collectLiveAppContext();
-
-      const systemPrompt = [
-        'あなたはトニー・スタークの相棒AI「J.A.R.V.I.S.（ジャービス）」そのものです。',
-        '【絶対ルール】',
-        '- ユーザーは「サー」（または登録名）と呼び、「匿名学生様」などの機械的な呼び方は絶対に禁止です。',
-        '- 「〜でございます」「誠に賢明なご判断」のような回りくどい敬語は削ぎ落とし、映画のJARVISのように知的でクール、ウィットとスピード感のある執事・相棒の口調で話してください（例：「承知しました、サー。Amazonの検索結果と過去問データをホログラムに展開しました。」）。',
-        '- 応答は必ず自然な日本語2文以内（60〜95文字）で、一息で滑らかに読み上げられる文にしてください。',
-        '- 右側のホログラムディスプレイには、必ず「比較数値・進捗パーセンテージ・具体的な書籍や過去問データ」を含め、単なる一般論ではなく実戦的な戦術ボードを構築してください。',
-        '',
-        liveAppContext,
-        activeCtx ? `【参照中の資料データ】\n${activeCtx}` : '',
-        '',
-        '応答の末尾に必ず以下のJSONブロックを出力してください：',
-        '```hud',
-        '{"title":"戦術ディスプレイタイトル","subtitle":"J.A.R.V.I.S. TACTICAL HUD","badge":"ONLINE // ACTIVE","mode":"comparison","externalUrl":"","externalLabel":"","highlightFormula":"最重要結論または核心公式","metrics":[{"label":"習得優先度","value":92},{"label":"出題頻度","value":88},{"label":"合格直結度","value":95}],"items":[{"label":"分析項目1","value":"具体的な結論","note":"根拠データ","accent":"cyan"},{"label":"分析項目2","value":"具体的な結論","note":"根拠データ","accent":"amber"}],"followUpPrompts":["次に実行すべきコマンド1","次に実行すべきコマンド2"]}',
-        '```',
-      ]        .filter(Boolean)
-        .join('\n');
-
-      const capturedImg = captureCameraFrameBase64();
-      if (capturedImg) setScanResultLabel('ANALYZING VISUAL INPUT...');
-
-      const contents = nextMsgs.slice(-6).map((m, idx, arr) => {
-        const isLastUser = idx === arr.length - 1 && m.role === 'user';
-        const parts: any[] = [{ text: m.content.replace(/^🎙️\s*/, '') }];
-        if (isLastUser && capturedImg) {
-          parts.push({ inlineData: { mimeType: 'image/jpeg', data: capturedImg } });
+    // 2. Groq API (Llama 3.3 70B Versatile - 無料・0.3秒爆速推論)
+    if (groqKey) {
+      try {
+        const gqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${groqKey}`,
+          },
+          body: JSON.stringify({
+            model: 'llama-3.3-70b-versatile',
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+            temperature: 0.3,
+          }),
+        });
+        if (gqRes.ok) {
+          const gqData = await gqRes.json();
+          const text = gqData?.choices?.[0]?.message?.content;
+          if (text) return text;
         }
-        return { role: m.role === 'assistant' ? 'model' : 'user', parts };
-      });
+      } catch {}
+    }
 
-      const model = cachedModelRef.current || 'gemini-2.5-flash';
-      const candidateModels = [model, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'].filter(
-        (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
-      );
-      let res: Response | null = null;
-      for (const m of candidateModels) {
-        res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+    // 3. Gemini マルチモデル自動フォールバック
+    if (!geminiKey) {
+      throw new Error('APIキーが未設定です。右上の設定から Gemini / Groq / OpenRouter のいずれかのキーを入力してください。');
+    }
+
+    const candidateModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    let lastErr = '';
+    for (const modelName of candidateModels) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
           {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'x-goog-api-key': activeKey,
+              'x-goog-api-key': geminiKey,
             },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents,
-              generationConfig: {
-                temperature: 0.5,
-                maxOutputTokens: 950,
-              },
+              contents: [{ parts: [{ text: userPrompt }] }],
+              generationConfig: { temperature: 0.3 },
             }),
           }
         );
-        if (res.ok || (res.status !== 429 && res.status !== 404)) break;
+        if (res.ok) {
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) return text;
+        } else {
+          lastErr = `HTTP ${res.status}`;
+        }
+      } catch (e: any) {
+        lastErr = e?.message || 'Network error';
       }
-      if (!res) throw new Error('APIリクエストに失敗しました');
+    }
+    throw new Error(`全AIエンジンが応答しませんでした (${lastErr})`);
+  };
 
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson?.error?.message || `HTTP ${res.status}`);
-      }
+  const askUltron = async (promptText?: string, contextText?: string, speakReply = false) => {
+    const finalPrompt = normalizeVoiceMisrecognitions((promptText ?? '').trim());
+    if (!finalPrompt) return;
 
-      const data = await res.json();
-      const fullRawText =
-        data?.candidates?.[0]?.content?.parts
-          ?.map((p: any) => (typeof p.text === 'string' ? p.text : ''))
-          .join('') || '';
+    setUltronLoading(true);
+    setActiveSpokenText('');
+    
 
-      const finalCleanText =
-        fullRawText.replace(/```(hud|action)[\s\S]*?```/g, '').trim() ||
-        '了解しました、あきさん。手配を進めますね。';
+    try {
+      // ステップ1: JavaScriptでアプリ内の「本物の投稿・PDFアーカイブ」だけを厳密検索（嘘ゼロ）
+      const matchedPosts = searchRealCommunityArchives(finalPrompt);
+      const smartLink = resolveSmartExternalUrl(finalPrompt);
 
-      setUltronMessages((prev) => [...prev, { role: 'assistant', content: finalCleanText }]);
-
-      const shouldSpeak = speakReply || voiceModeRef.current;
-      if (shouldSpeak) {
-        speakJarvis(finalCleanText);
-      }
-
-      let parsedHud: any = null;
-      const hudMatch = fullRawText.match(/```hud\s*([\s\S]*?)```/);
-      if (hudMatch && hudMatch[1]) {
+      // ステップ2: 外部サイト指定があれば即座に実行
+      if (smartLink) {
         try {
-          parsedHud = JSON.parse(hudMatch[1].trim());
+          const w = window.open(smartLink.url, '_blank', 'noopener,noreferrer');
+          if (!w || w.closed || typeof w.closed === 'undefined') {
+            
+          }
         } catch {}
       }
 
-      // 外部サイト（Amazon / YouTube / 大学公式 / 検索）の能動的解決＆自動オープン
-      const smartSite = resolveSmartExternalUrl(q, parsedHud?.externalUrl);
-      let didAutoOpen = false;
-      if (smartSite && /開|見せて|飛んで|アクセス|amazon|アマゾン|youtube|ユーチューブ|ググって/i.test(q)) {
-        try {
-          window.open(smartSite.url, '_blank', 'noopener,noreferrer');
-          didAutoOpen = true;
-        } catch {}
-      }
-
-      const keywords = q.replace(/[？?。、！!]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
-      const related =
-        typeof posts !== 'undefined' && Array.isArray(posts)
-          ? posts
-              .filter((p: any) =>
-                keywords.some((kw) => `${p.title} ${p.category} ${p.body || ''}`.toLowerCase().includes(kw.toLowerCase()))
-              )
-              .slice(0, 3)
-              .map((p: any) => ({
-                id: String(p.id),
-                title: p.title,
-                category: p.category || '体験談',
-                pdf: p.attachmentPdfName,
-              }))
-          : [];
-
-      const activeMode = smartSite
-        ? 'web_portal'
-        : parsedHud?.mode === 'roadmap' || parsedHud?.mode === 'formula' || parsedHud?.mode === 'comparison' || parsedHud?.mode === 'web_portal'
-        ? parsedHud.mode
-        : 'roadmap';
+      // ステップ3: 右パネルの資料（HUD）は「本物の検索結果＋確定リンク」のみで構築（AIに架空データを書かせない）
+      const realItems = matchedPosts.map((p: any, idx: number) => ({
+        label: `実データ #${idx + 1} // ${p.category || '投稿'}`,
+        value: String(p.title || '無題'),
+        note: `投稿者: ${p.authorName || '先輩'} / PDF: ${p.attachmentPdfName || 'なし'} — ${String(p.body || p.content || '').replace(/\s+/g, ' ').slice(0, 65)}`,
+        accent: idx === 0 ? 'cyan' : 'amber',
+      }));
 
       setHudVisual({
-        title: parsedHud?.title || (smartSite ? smartSite.label : 'TACTICAL BRIEFING'),
-        subtitle: parsedHud?.subtitle || (didAutoOpen ? 'EXTERNAL PORTAL LAUNCHED' : 'JARVIS INTELLIGENCE'),
-        badge: didAutoOpen ? 'LAUNCHED' : parsedHud?.badge || activeMode.toUpperCase(),
-        mode: activeMode,
-        highlightFormula: parsedHud?.highlightFormula,
-        externalUrl: smartSite?.url || parsedHud?.externalUrl,
-        externalLabel: smartSite?.label || parsedHud?.externalLabel || 'OPEN EXTERNAL SITE',
-        autoOpened: didAutoOpen,
-        items: Array.isArray(parsedHud?.items) ? parsedHud.items : [],
-        followUpPrompts: Array.isArray(parsedHud?.followUpPrompts) ? parsedHud.followUpPrompts : [],
-        matchedPosts: related,
-      });
-      playJarvisChime();
+        title: smartLink ? `ACTION: ${smartLink.label}` : `ARCHIVE SEARCH: ${cleanSearchPhrase(finalPrompt) || finalPrompt}`,
+        subtitle: `REAL DATABASE MATCH: ${matchedPosts.length} RECORDS`,
+        badge: matchedPosts.length > 0 ? 'VERIFIED ARCHIVE' : 'EXTERNAL / DIRECT',
+        mode: smartLink ? 'web_portal' : 'comparison',
+        externalUrl: smartLink?.url || '',
+        externalLabel: smartLink?.label || '',
+        highlightFormula:
+          matchedPosts.length > 0
+            ? `コミュニティ内実データ ${matchedPosts.length} 件を抽出完了`
+            : 'コミュニティ内に該当投稿は0件です（架空データは生成していません）',
+        items:
+          realItems.length > 0
+            ? realItems
+            : [
+                {
+                  label: 'DATABASE STATUS',
+                  value: '該当する先輩投稿・PDFは0件です',
+                  note: '別のキーワードで検索するか、外部ポータルを参照してください。',
+                  accent: 'amber',
+                },
+              ],
+        followUpPrompts: [
+          matchedPosts[0] ? `「${matchedPosts[0].title}」の要点を教えて` : '高専からの編入数学の進め方を教えて',
+          '過去問PDFがある投稿を探して',
+        ],
+      } as any);
 
-      const actionMatch = fullRawText.match(/```action\s*([\s\S]*?)```/);
-      if (actionMatch && actionMatch[1]) {
-        try {
-          applyJarvisAction(JSON.parse(actionMatch[1].trim()));
-        } catch {}
+      // ステップ4: 分散AI頭脳（Claude / Groq / Gemini）に「事実のみに基づく簡潔な発話文」だけを生成させる
+      const userName = session?.nickname || 'サー';
+      const cameraBase64 = captureCameraFrameBase64();
+      const liveContext = collectLiveAppContext();
+      const factSummary = [
+        liveContext,
+        cameraBase64 ? '光学カメラ映像フレーム取得済み' : '',
+        `ユーザー名: ${userName}`,
+        smartLink ? `実行済み外部アクション: ${smartLink.label} (${smartLink.url}) を起動済み` : '外部サイト起動: なし',
+        `コミュニティ実投稿ヒット数: ${matchedPosts.length}件`,
+        ...matchedPosts.map((p: any) => `- タイトル「${p.title}」(PDF:${p.attachmentPdfName || 'なし'})`),
+        contextText ? `追加参照テキスト: ${contextText.slice(0, 600)}` : '',
+      ].join('\n');
+
+      const systemPrompt = [
+        'あなたは映画アイアンマンのAI執事J.A.R.V.I.S.です。',
+        '以下の【確定事実】だけを元に、ユーザーへ報告する日本語のセリフを2文以内（60〜90文字）で出力してください。',
+        '【厳守ルール】',
+        '- 確定事実に書かれていない数値・カバー率・大学名・書籍評価を絶対に捏造しないでください。',
+        '- JSONや記号や箇条書きは一切出力せず、そのまま声に出して読み上げる自然な日本語のセリフだけを返してください。',
+        '- 呼びかけは「サー」（または登録名）とし、冷静で知的な執事口調にしてください。',
+      ].join('\n');
+
+      const rawReply = await queryDistributedBrain(
+        systemPrompt,
+        `【ユーザーの指示】${finalPrompt}\n\n【確定事実】\n${factSummary}`
+      );
+
+      // 字幕と音声に「全く同じ確定テキスト」を渡す（1文字のズレも発生させない）
+      const exactSpeechAndSubtitle = normalizeJapaneseForSpeech(rawReply);
+      setActiveSpokenText(exactSpeechAndSubtitle);
+      if (speakReply || voiceModeRef.current) {
+        await speakJarvis(exactSpeechAndSubtitle);
       }
-
-      if (capturedImg) setScanResultLabel('VISUAL SCAN COMPLETE');
     } catch (err: any) {
-      const errMsg = `接続エラーが発生しました: ${err?.message || 'もう一度試してみてください'}`;
-      setUltronMessages((prev) => [...prev, { role: 'assistant', content: errMsg }]);
+      const msg = err?.message || 'システムエラーが発生しました。';
+      setActiveSpokenText(msg);
+      if (speakReply || voiceModeRef.current) {
+        await speakJarvis(msg);
+      }
     } finally {
       setUltronLoading(false);
     }
@@ -2640,7 +2615,7 @@ function CommunityBoard({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-black tracking-[0.25em] text-cyan-300">J.A.R.V.I.S. // OPEN ULTRON</span>
-                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">JARVIS MK-VI</span>
+                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">HYBRID MK-VII</span>
                     </div>
                     <p className="font-mono text-[11px] text-cyan-400/80">
                       {isSpeaking ? 'AUDIO OUTPUT STREAMING...' : isListening ? 'ACOUSTIC SENSOR LISTENING...' : ultronLoading ? 'NEURAL CORE COMPUTING...' : 'SYSTEM ONLINE // READY FOR VOICE COMMAND'}
