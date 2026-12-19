@@ -525,7 +525,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
             </h1>
 
             <p className="mt-5 text-sm leading-7 text-slate-700 sm:text-base sm:leading-8">
-              1,670件超の合格体験記に基づく合否判定・TOEIC逆算・音声AI模擬面接を備えた「個人対策アプリ」と、
+              {totalArticleCount.toLocaleString()}件の合格体験記に基づく合否判定・TOEIC逆算・音声AI模擬面接を備えた「個人対策アプリ」と、
               <code className="mx-1 rounded-md border border-slate-200 bg-white/90 px-1.5 py-0.5 text-xs font-bold text-slate-900">
                 @g.maizuru-ct.ac.jp
               </code>
@@ -558,7 +558,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
             <div className="grid grid-cols-3 gap-2.5">
               <div className="rounded-2xl border border-white/85 bg-white/80 p-3.5 shadow-lg shadow-slate-900/5 backdrop-blur-xl">
                 <p className="text-[10px] font-bold text-slate-500">合格体験記DB</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-950">1,677件+</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-950">{totalArticleCount.toLocaleString()}件</p>
                 <p className="text-[10px] font-semibold text-emerald-600">毎日自動収集</p>
               </div>
               <div className="rounded-2xl border border-white/85 bg-white/80 p-3.5 shadow-lg shadow-slate-900/5 backdrop-blur-xl">
