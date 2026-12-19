@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowDown,
+  ArrowUpRight,
   BookOpen,
   Bot,
-  Calendar,
   CheckCircle2,
   ChevronRight,
   Clock3,
@@ -59,34 +58,37 @@ import {
   type SchoolSession,
 } from './lib/schoolClient';
 
-// ログイン画面の背景写真。ローカル画像に差し替える場合は "/login-bg.jpg" に変更してください。
 const LOGIN_BG_IMAGE =
   'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=2400&q=80';
 
 const HERO_BG_SLIDES = [
   {
     url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=2400&q=80',
+    tag: 'CAMPUS ARCHITECTURE',
     label: '最先端の大学キャンパス・研究環境へ',
   },
   {
     url: 'https://unsplash.com/photos/xpcCJbCzuBI/download?force=true&w=2400',
+    tag: 'NATIONAL UNIVERSITY',
     label: '国公立・難関大学のアカデミックなキャンパス風景',
   },
   {
     url: 'https://unsplash.com/photos/U2ufMeGsltQ/download?force=true&w=2400',
+    tag: 'ROBOTICS & MECHANICS',
     label: '機械・電気・情報など工学分野の研究室・ものづくり現場',
   },
   {
     url: 'https://unsplash.com/photos/TVqIFqGFA2I/download?force=true&w=2400',
+    tag: 'ELECTRONICS & AI',
     label: '電子制御・情報工学・テクノロジーの先進性',
   },
   {
     url: 'https://unsplash.com/photos/k25HyiNv51Q/download?force=true&w=2400',
+    tag: 'ACADEMIC LIBRARY',
     label: '編入試験に向けた集中学習・過去問演習',
   },
 ] as const;
 
-// 日本語が最も読みやすく見えるフォントスタック
 const FONT_FAMILY =
   '"Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", system-ui, sans-serif';
 
@@ -119,17 +121,16 @@ function isMyContent(ownerId: string | undefined, ownerName: string, session: Sc
 
 function FontStyle() {
   return (
-    <style>{`@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+    <style>{`@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap');
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-body { font-family: ${FONT_FAMILY}; font-feature-settings: "palt"; }`}</style>
+body { font-family: ${FONT_FAMILY}; font-feature-settings: "palt"; background-color: #F8FAFC; color: #0F172A; }`}</style>
   );
 }
 
 const baseTextClass = 'font-[inherit] antialiased tracking-[0.02em] text-slate-900';
 const focusRing =
-  'outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/15';
+  'outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15';
 
-// スクロールで画面に入ったらふわっと表示するアニメーションコンポーネント
 function Reveal({
   children,
   delay = 0,
@@ -152,7 +153,7 @@ function Reveal({
           observer.disconnect();
         }
       },
-      { threshold: 0.14 }
+      { threshold: 0.12 }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -163,7 +164,7 @@ function Reveal({
       ref={ref}
       style={{ transitionDelay: `${delay}ms` }}
       className={`transition-all duration-700 ease-out ${
-        visible ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'
+        visible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
       } ${className}`}
     >
       {children}
@@ -174,21 +175,23 @@ function Reveal({
 const SHOWCASE_FEATURES = [
   {
     id: 0,
+    shortLabel: '合否判定・体験記DB',
     appTag: '本体アプリ機能 ① / ホーム・マイページ・体験記',
-    badge: '志望校カウントダウン ＆ 合否判定・全毎日増える体験記',
+    badge: '志望校カウントダウン × 合否判定 × 全毎日増える体験記',
     title: '第1〜第3志望の合否判定・日程管理と、毎日自動で増える合格体験記を収録',
     description:
-      'TOEIC・席次・個人平均点・勉強時間から志望校別の合否判定（S/A/B判定・ポイント算出）を自動計算。試験日カウントダウン、出願・対策ToDo、募集要項PDF保存に加え、ZENPEN・note・オンライン編入学院など計毎日自動で増える合格体験記とGoogle検索連動AIの最新入試ニュースも閲覧できます。',
+      'TOEIC・席次・個人平均点・勉強時間から志望校別の合否判定（S/A/B判定・ポイント算出）を自動計算。試験日カウントダウン、出願・対策ToDo、募集要項PDF保存に加え、ZENPEN・note・オンライン編入学院など毎日自動で増える合格体験記とGoogle検索連動AIの最新入試ニュースも閲覧できます。',
     points: [
-      '第1〜第3志望の試験日カウントダウン＆出願締切・参考書期限カレンダー',
+      '第1〜第3志望の試験日カウントダウン・出願締切・受験期限カレンダー',
       'TOEIC・席次・平均点・勉強時間から志望校ごとの合否判定を自動算出',
-      '全毎日自動で増える合格体験記データベース＆Google検索連動AIの最新募集要項ニュース',
+      '毎日自動で増える合格体験記データベース＆Google検索連動AIの最新募集要項ニュース',
     ],
   },
   {
     id: 1,
+    shortLabel: 'TOEIC・AI分析',
     appTag: '本体アプリ機能 ② / 試験対策（数学・TOEIC）',
-    badge: '体験記データ×AIの必要TOEIC分析 ＆ 数学演習',
+    badge: '体験記データ × AIの必要TOEIC分析 × 数学演習',
     title: '合格体験記のスコア分布とAI分析で、目標TOEICと残り勉強時間を可視化',
     description:
       '志望校の合格体験記データから平均点・ボリュームゾーン・スコア分布を集計し、Gemini AIが目標推奨スコアと学習戦略を提案。現在のベストスコアとの差や1日あたりの必要勉強時間も自動計算します。',
@@ -200,19 +203,21 @@ const SHOWCASE_FEATURES = [
   },
   {
     id: 2,
+    shortLabel: '音声AI模擬面接・小論文',
     appTag: '本体アプリ機能 ③ / 試験対策（音声模擬面接・AI小論文添削）',
-    badge: '志望校教授AIとの音声模擬面接 ＆ タイマー付き小論文演習',
+    badge: '志望校教授AIとの音声模擬面接 × タイマー付き小論文演習',
     title: '質問ノート連携の音声AI模擬面接と、字数・時間制限付きAI小論文添削',
     description:
       '志望校別に登録した「面接質問ノート」と連動し、担当教授役のAI面接官と音声で本番形式の模擬面接（標準面接・圧迫面接・口頭試問／3分・5分・10分）が可能。さらに工学系テーマの小論文演習（制限時間・目標字数カウント）とAI小論文添削も搭載しています。',
     points: [
       '標準面接・圧迫面接・口頭試問から選べる音声対話型のAI模擬面接',
-      '志望校別の「面接質問ノート」と連携し、登録した質問を優先出題',
+      '志望校別の「面接質問ノート」と連動し、登録した質問を優先出題',
       '制限時間タイマー・目標字数進捗バー付きの演習エディタ＆AI小論文添削',
     ],
   },
   {
     id: 3,
+    shortLabel: '学内限定コミュニティ',
     appTag: '学内限定コミュニティ / 舞鶴高専専用ルーム',
     badge: '学内メール認証のメンバーだけで過去問PDF・体験談を共有',
     title: '舞鶴高専の仲間と先輩だけで、過去問PDFやリアルな相談を安全に共有',
@@ -266,11 +271,11 @@ export default function App() {
         <FontStyle />
         <div
           style={{ fontFamily: FONT_FAMILY }}
-          className="grid min-h-screen place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white antialiased"
+          className="grid min-h-screen place-items-center bg-slate-50 text-slate-900 antialiased"
         >
-          <div className="flex items-center gap-3 rounded-full bg-white/10 px-5 py-3 shadow-lg ring-1 ring-white/15 backdrop-blur-md">
-            <LoaderCircle className="animate-spin text-cyan-300" size={18} />
-            <span className="text-sm font-medium tracking-wide">ログイン状態を確認しています</span>
+          <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-white px-5 py-3 shadow-lg shadow-slate-200/60">
+            <LoaderCircle className="animate-spin text-emerald-600" size={18} />
+            <span className="text-sm font-semibold tracking-wide text-slate-700">ログイン状態を確認しています</span>
           </div>
         </div>
       </>
@@ -322,27 +327,8 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
     return () => window.clearInterval(timer);
   }, []);
 
-  // スクロール連動ショーケース用のアクティブインデックス
+  // インタラクティブ機能プレビューのアクティブタブ
   const [activeFeature, setActiveFeature] = useState(0);
-  const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
-
-  useEffect(() => {
-    const observers: IntersectionObserver[] = [];
-    stepRefs.current.forEach((el, idx) => {
-      if (!el) return;
-      const obs = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            setActiveFeature(idx);
-          }
-        },
-        { rootMargin: '-32% 0px -32% 0px', threshold: 0.1 }
-      );
-      obs.observe(el);
-      observers.push(obs);
-    });
-    return () => observers.forEach((o) => o.disconnect());
-  }, []);
 
   const preview = useMemo(() => validateAcademicEmail(emailInput), [emailInput]);
   const configured = isSupabaseConfigured();
@@ -393,41 +379,44 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const inputClass = `mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 sm:text-sm ${focusRing}`;
+  const inputClass = `mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 focus:bg-white sm:text-sm ${focusRing}`;
 
   return (
-    <div style={{ fontFamily: FONT_FAMILY }} className={`min-h-screen bg-slate-950 ${baseTextClass}`}>
-      {/* ヘッダーナビゲーション */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950/85 text-white backdrop-blur-xl">
+    <div style={{ fontFamily: FONT_FAMILY }} className={`min-h-screen bg-[#F8FAFC] ${baseTextClass}`}>
+      {/* 1. ライト＆フロストガラス ヘッダー */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <div className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/25">
-              <GraduationCap size={19} />
+          <div className="flex items-center gap-3">
+            <div className="grid size-10 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/20">
+              <GraduationCap size={20} />
             </div>
             <div>
-              <p className="text-sm font-bold tracking-wide">高専編入サポート ＆ 学内限定コミュニティ</p>
-              <p className="text-[11px] text-slate-400">Personal Prep App × Maizuru Kosen Hub</p>
+              <p className="text-sm font-extrabold tracking-tight text-slate-900">
+                高専編入サポート ＆ 学内限定コミュニティ
+              </p>
+              <p className="text-[11px] font-medium text-slate-500">Maizuru Kosen Transfer Hub</p>
             </div>
           </div>
-          <nav className="flex items-center gap-2 sm:gap-5">
+
+          <nav className="flex items-center gap-2 sm:gap-6">
             <button
               type="button"
               onClick={() => scrollToSection('features')}
-              className="hidden text-xs font-medium text-slate-300 transition hover:text-white md:inline-block"
+              className="hidden text-xs font-bold text-slate-600 transition hover:text-emerald-600 md:inline-block"
             >
-              アプリ機能紹介
+              機能紹介
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('app-install')}
-              className="hidden text-xs font-medium text-slate-300 transition hover:text-white sm:inline-block"
+              className="hidden text-xs font-bold text-slate-600 transition hover:text-emerald-600 sm:inline-block"
             >
-              アプリ導入・使い方
+              導入・ホーム追加
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('login-section')}
-              className="hidden text-xs font-medium text-slate-300 transition hover:text-white sm:inline-block"
+              className="hidden text-xs font-bold text-slate-600 transition hover:text-indigo-600 sm:inline-block"
             >
               学内コミュニティ
             </button>
@@ -435,399 +424,366 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
               href="https://hennyu-v2-rbvs-peach.vercel.app"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/25 transition hover:from-emerald-400 hover:to-teal-400"
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-slate-900/15 transition hover:bg-emerald-600"
             >
               対策アプリを開く
-              <ExternalLink size={13} />
+              <ArrowUpRight size={14} />
             </a>
           </nav>
         </div>
       </header>
 
-      {/* 1. ファーストビュー（ヒーローセクション：5秒ごとの背景スライドショー） */}
-      <section className="relative overflow-hidden py-20 sm:py-28 lg:py-32">
-        {HERO_BG_SLIDES.map((slide, idx) => {
-          const isCurrent = heroSlide === idx;
-          return (
-            <div
-              key={slide.url}
-              aria-hidden="true"
-              className={`absolute inset-0 bg-cover bg-center transition-all duration-[1800ms] ease-out ${
-                isCurrent ? 'scale-105 opacity-100' : 'scale-100 opacity-0'
-              }`}
-              style={{ backgroundImage: `url("${slide.url}")` }}
-            />
-          );
-        })}
+      {/* 2. 明るいスプリット・ショーケース型 ヒーローセクション */}
+      <section className="relative overflow-hidden border-b border-slate-200/70 bg-gradient-to-b from-white via-emerald-50/35 to-[#F8FAFC] pt-12 pb-20 sm:pt-16 sm:pb-24 lg:pt-20 lg:pb-28">
+        {/* 淡いオーロラ背景装飾 */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-slate-900/75 to-indigo-950/85"
+          className="pointer-events-none absolute -top-24 left-1/4 size-[520px] -translate-x-1/2 rounded-full bg-emerald-200/35 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-slate-950 to-transparent"
+          className="pointer-events-none absolute top-12 right-0 size-[460px] rounded-full bg-indigo-200/30 blur-3xl"
         />
 
-        <div className="relative mx-auto max-w-5xl px-4 text-center text-white sm:px-6 lg:px-8">
-          <Reveal>
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-medium text-emerald-200 ring-1 ring-white/20 backdrop-blur-md">
-              <Sparkles size={14} className="text-emerald-300" />
-              編入対策オールインワンアプリ × 舞鶴高専 学内限定コミュニティ
-            </p>
-          </Reveal>
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:px-8">
+          {/* 左カラム：タイポグラフィ＆アクション */}
+          <div>
+            <Reveal>
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/90 px-3.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm">
+                <Sparkles size={14} className="text-emerald-600" />
+                舞鶴高専生限定・編入対策オールインワン
+              </div>
+            </Reveal>
 
-          <Reveal delay={100}>
-            <h1 className="mx-auto mt-7 max-w-3xl text-3xl font-bold leading-[1.4] tracking-wide sm:text-5xl sm:leading-[1.35]">
-              個人のAI対策と毎日増える体験記、
-              <br />
-              <span className="bg-gradient-to-r from-emerald-300 via-cyan-200 to-white bg-clip-text text-transparent">
-                さらに同じ学校の仲間との情報共有をひとつに。
-              </span>
-            </h1>
-          </Reveal>
+            <Reveal delay={80}>
+              <h1 className="mt-6 text-3xl font-extrabold leading-[1.35] tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.25]">
+                AIの個別編入対策と、
+                <br />
+                <span className="bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 bg-clip-text text-transparent">
+                  舞鶴高専の仲間との知見を
+                </span>
+                <br />
+                ひとつのプラットフォームに。
+              </h1>
+            </Reveal>
 
-          <Reveal delay={200}>
-            <p className="mx-auto mt-6 max-w-2xl text-sm leading-8 text-slate-300 sm:text-base sm:leading-8">
-              志望校別の合否判定・受験カレンダー・音声AI模擬面接・AI小論文添削・TOEIC分析を備えた「個人対策アプリ」と、
-              学内メール（@g.maizuru-ct.ac.jp）認証のメンバーだけで過去問PDFや体験談を共有する「学内コミュニティ」で大学編入を完全サポートします。
-            </p>
-          </Reveal>
+            <Reveal delay={160}>
+              <p className="mt-5 max-w-xl text-sm leading-7 text-slate-600 sm:text-base sm:leading-8">
+                志望校別の合否判定・試験日カウントダウン・音声AI模擬面接・AI小論文添削・毎日増える合格体験記を備えた「個人対策アプリ」と、
+                学内メール（<code className="rounded bg-slate-200/70 px-1.5 py-0.5 text-xs font-semibold text-slate-800">@g.maizuru-ct.ac.jp</code>）認証のメンバーだけで過去問PDFを共有する「学内コミュニティ」で合格まで伴走します。
+              </p>
+            </Reveal>
 
-          <Reveal delay={300}>
-            <div className="mt-10 flex flex-col items-center justify-center gap-3.5 sm:flex-row sm:flex-wrap">
-              <a
-                href="https://hennyu-v2-rbvs-peach.vercel.app"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 px-8 py-4 text-sm font-bold tracking-wide text-slate-950 shadow-xl shadow-emerald-500/25 transition hover:from-emerald-300 hover:to-teal-300 sm:w-auto"
-              >
-                編入対策アプリを開く（舞鶴高専限定）
-                <ExternalLink size={16} />
-              </a>
-              <button
-                type="button"
-                onClick={() => scrollToSection('features')}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white/10 px-7 py-4 text-sm font-semibold text-white ring-1 ring-white/20 backdrop-blur-md transition hover:bg-white/20 sm:w-auto"
-              >
-                実際のアプリ画面・機能を見る
-                <ArrowDown size={15} className="text-emerald-300" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection('login-section')}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-indigo-600/85 px-6 py-4 text-sm font-semibold text-white ring-1 ring-indigo-400/40 backdrop-blur-md transition hover:bg-indigo-500 sm:w-auto"
-              >
-                学内コミュニティへ入室
-                <ChevronRight size={15} />
-              </button>
-            </div>
-            <p className="mt-4 text-xs text-slate-400">
-              ※ 対策アプリ・学内コミュニティともに舞鶴高専の学内メール（@g.maizuru-ct.ac.jp）認証が必要です
-            </p>
-            <div className="mt-7 flex items-center justify-center gap-2" aria-label="背景スライド切り替え">
-              {HERO_BG_SLIDES.map((slide, idx) => (
+            <Reveal delay={240}>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                <a
+                  href="https://hennyu-v2-rbvs-peach.vercel.app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-7 py-4 text-sm font-bold text-white shadow-xl shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500"
+                >
+                  編入対策アプリを起動する
+                  <ExternalLink size={16} />
+                </a>
                 <button
-                  key={slide.url}
                   type="button"
-                  aria-label={slide.label}
-                  onClick={() => setHeroSlide(idx)}
-                  className={`h-1.5 rounded-full transition-all duration-500 ${
-                    heroSlide === idx ? 'w-7 bg-emerald-400' : 'w-2 bg-white/30 hover:bg-white/60'
-                  }`}
-                />
-              ))}
-            </div>
-          </Reveal>
-        </div>
-      </section>
+                  onClick={() => scrollToSection('login-section')}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 px-6 py-4 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100"
+                >
+                  学内コミュニティへ入室
+                  <ChevronRight size={16} />
+                </button>
+              </div>
 
-      {/* 2. スクロール連動・機能紹介（画面固定 × 実機UI再現プレビュー切り替え） */}
-      <section id="features" className="relative bg-slate-950 py-20 text-white sm:py-28">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <Reveal className="max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-emerald-400">
-              <Layers size={14} />
-              Real App Walkthrough
-            </p>
-            <h2 className="mt-3 text-2xl font-bold leading-snug sm:text-4xl">
-              編入対策アプリの実際の機能と、
-              <br />
-              学内限定ルームの仕組み。
-            </h2>
-            <p className="mt-3 text-sm leading-7 text-slate-400">
-              下にスクロールすると、右側のアプリ画面プレビューが自動で切り替わります。
-            </p>
-          </Reveal>
+              <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-emerald-600" />
+                  ホーム画面に追加してアプリ化（PWA）
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-indigo-600" />
+                  学内ドメイン認証で外部非公開
+                </span>
+              </div>
+            </Reveal>
+          </div>
 
-          <div className="mt-14 grid gap-12 lg:grid-cols-[0.95fr_1.1fr] lg:items-start lg:gap-14">
-            {/* 左カラム：スクロールする4つの機能ステップ */}
-            <div className="space-y-24 lg:py-8 lg:space-y-44">
-              {SHOWCASE_FEATURES.map((item, index) => {
-                const isActive = activeFeature === index;
-                return (
-                  <div
-                    key={item.id}
-                    ref={(el) => {
-                      stepRefs.current[index] = el;
-                    }}
-                    onClick={() => setActiveFeature(index)}
-                    className={`cursor-pointer rounded-3xl border p-6 transition-all duration-500 sm:p-8 ${
-                      isActive
-                        ? 'border-emerald-400/50 bg-white/[0.06] shadow-2xl shadow-emerald-950/30'
-                        : 'border-white/10 bg-white/[0.02] opacity-55 hover:opacity-85'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-3 py-1 text-[11px] font-bold ${
-                          index < 3
-                            ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/30'
-                            : 'bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400/40'
-                        }`}
-                      >
-                        {item.appTag}
-                      </span>
-                    </div>
+          {/* 右カラム：5秒ごとに切り替わる大学・工学フォトフレーム＋フローティングUI */}
+          <Reveal delay={140}>
+            <div className="relative">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] border-4 border-white bg-slate-200 shadow-2xl shadow-slate-300/70">
+                {HERO_BG_SLIDES.map((slide, idx) => {
+                  const isCurrent = heroSlide === idx;
+                  return (
+                    <div
+                      key={slide.url}
+                      aria-hidden="true"
+                      className={`absolute inset-0 bg-cover bg-center transition-all duration-[1600ms] ease-out ${
+                        isCurrent ? 'scale-105 opacity-100' : 'scale-100 opacity-0'
+                      }`}
+                      style={{ backgroundImage: `url("${slide.url}")` }}
+                    />
+                  );
+                })}
 
-                    <p className="mt-3 text-xs font-semibold text-slate-400">{item.badge}</p>
-                    <h3 className="mt-2 text-xl font-bold leading-relaxed text-white sm:text-2xl">
-                      {item.title}
-                    </h3>
-                    <p className="mt-3 text-sm leading-7 text-slate-300 sm:text-[15px]">
-                      {item.description}
-                    </p>
-                    <ul className="mt-5 space-y-2.5">
-                      {item.points.map((pt) => (
-                        <li key={pt} className="flex items-start gap-2.5 text-xs leading-6 text-slate-200 sm:text-sm">
-                          <CheckCircle2 size={16} className="mt-1 shrink-0 text-emerald-400" />
-                          <span>{pt}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {/* モバイル表示時のみカード内にプレビューを表示 */}
-                    <div className="mt-6 lg:hidden">
-                      <FeatureScreenMock step={index} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* 右カラム（PC）：スクロール中ずっと画面に固定され中身が切り替わる実機風UI */}
-            <div className="hidden lg:sticky lg:top-24 lg:block">
-              <div className="relative rounded-[2rem] border border-white/15 bg-[#080d18] p-4 shadow-2xl shadow-black/70">
-                {/* ウィンドウトップバー */}
-                <div className="mb-3 flex items-center justify-between border-b border-white/10 px-2 pb-3">
-                  <div className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full bg-rose-400/80" />
-                    <span className="size-2.5 rounded-full bg-amber-400/80" />
-                    <span className="size-2.5 rounded-full bg-emerald-400/80" />
-                  </div>
-                  <span className="rounded-full bg-white/5 px-3 py-1 text-[11px] font-medium text-slate-300">
-                    {activeFeature === 0 && 'ホーム / 受験カレンダー / マイページ'}
-                    {activeFeature === 1 && '試験対策 ＞ TOEIC・体験記AI分析'}
-                    {activeFeature === 2 && '試験対策 ＞ 音声模擬面接・小論文添削'}
-                    {activeFeature === 3 && '舞鶴工業高等専門学校 学内限定コミュニティ'}
+                {/* 下部キャプション用ライトグラデーション */}
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-900/35 to-transparent p-6 text-white">
+                  <span className="inline-block rounded-full bg-white/20 px-3 py-0.5 text-[10px] font-bold tracking-widest uppercase backdrop-blur-md">
+                    {HERO_BG_SLIDES[heroSlide].tag}
                   </span>
-                  <div className="flex gap-1.5">
-                    {[0, 1, 2, 3].map((dot) => (
+                  <p className="mt-1.5 text-sm font-bold tracking-wide sm:text-base">
+                    {HERO_BG_SLIDES[heroSlide].label}
+                  </p>
+
+                  {/* スライドインジケーター */}
+                  <div className="mt-3 flex items-center gap-1.5">
+                    {HERO_BG_SLIDES.map((slide, idx) => (
                       <button
-                        key={dot}
+                        key={slide.url}
                         type="button"
-                        aria-label={`プレビュー ${dot + 1}`}
-                        onClick={() => setActiveFeature(dot)}
-                        className={`h-1.5 rounded-full transition-all ${
-                          activeFeature === dot ? 'w-5 bg-emerald-400' : 'w-1.5 bg-white/25'
+                        aria-label={slide.label}
+                        onClick={() => setHeroSlide(idx)}
+                        className={`h-1.5 rounded-full transition-all duration-500 ${
+                          heroSlide === idx ? 'w-7 bg-emerald-400' : 'w-2 bg-white/45 hover:bg-white/80'
                         }`}
                       />
                     ))}
                   </div>
                 </div>
+              </div>
 
-                {/* 切り替わる画面コンテンツ */}
-                <div className="relative min-h-[450px] overflow-hidden rounded-2xl">
-                  <FeatureScreenMock step={activeFeature} />
+              {/* 右上に浮かぶ実機データバッジ */}
+              <div className="mt-4 grid grid-cols-3 gap-2.5 sm:-mt-6 sm:px-4">
+                <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-lg shadow-slate-200/60 backdrop-blur-md">
+                  <p className="text-[10px] font-bold text-slate-400">合格体験記DB</p>
+                  <p className="mt-0.5 text-base font-extrabold text-emerald-600">1,670件+</p>
+                  <p className="text-[10px] text-slate-500">毎日自動収集・更新</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-lg shadow-slate-200/60 backdrop-blur-md">
+                  <p className="text-[10px] font-bold text-slate-400">AI試験対策</p>
+                  <p className="mt-0.5 text-base font-extrabold text-indigo-600">4科目対応</p>
+                  <p className="text-[10px] text-slate-500">音声面接・小論文添削</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-lg shadow-slate-200/60 backdrop-blur-md">
+                  <p className="text-[10px] font-bold text-slate-400">学内共有ルーム</p>
+                  <p className="mt-0.5 text-base font-extrabold text-slate-900">15MB PDF</p>
+                  <p className="text-[10px] text-slate-500">過去問・口頭試問共有</p>
                 </div>
               </div>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* 3. インタラクティブ・タブ切替型 機能ショーケース（クリーンホワイトUI） */}
+      <section id="features" className="py-20 sm:py-28">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <Reveal className="text-center">
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3.5 py-1 text-xs font-bold text-indigo-700 ring-1 ring-indigo-100">
+              <Layers size={13} />
+              App Features & Walkthrough
+            </p>
+            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              編入対策アプリと学内ルームの4つの柱
+            </h2>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+              タブを切り替えると、実際のアプリ画面イメージと詳しい機能を確認できます。
+            </p>
+          </Reveal>
+
+          {/* タブ切り替えバー */}
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+            {SHOWCASE_FEATURES.map((feat, idx) => {
+              const active = activeFeature === idx;
+              return (
+                <button
+                  key={feat.id}
+                  type="button"
+                  onClick={() => setActiveFeature(idx)}
+                  className={`rounded-full px-5 py-2.5 text-xs font-bold transition sm:text-sm ${
+                    active
+                      ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/15'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  }`}
+                >
+                  0{idx + 1}. {feat.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 選択された機能の詳細カード ＋ 実機UIモック */}
+          <div className="mt-8 grid items-center gap-8 rounded-[2rem] border border-slate-200/90 bg-white p-6 shadow-xl shadow-slate-200/50 sm:p-10 lg:grid-cols-[1fr_1.05fr] lg:gap-12">
+            <div>
+              <span
+                className={`inline-block rounded-full px-3.5 py-1 text-xs font-bold ${
+                  activeFeature < 3
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                    : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
+                }`}
+              >
+                {SHOWCASE_FEATURES[activeFeature].appTag}
+              </span>
+              <p className="mt-4 text-xs font-bold text-slate-400">
+                {SHOWCASE_FEATURES[activeFeature].badge}
+              </p>
+              <h3 className="mt-2 text-xl font-extrabold leading-snug text-slate-900 sm:text-2xl">
+                {SHOWCASE_FEATURES[activeFeature].title}
+              </h3>
+              <p className="mt-4 text-sm leading-7 text-slate-600">
+                {SHOWCASE_FEATURES[activeFeature].description}
+              </p>
+
+              <ul className="mt-6 space-y-3 border-t border-slate-100 pt-5">
+                {SHOWCASE_FEATURES[activeFeature].points.map((pt) => (
+                  <li key={pt} className="flex items-start gap-2.5 text-xs font-medium leading-6 text-slate-700 sm:text-sm">
+                    <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600" />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* クリーンなブラウザ/アプリウィンドウ枠 */}
+            <div className="rounded-3xl border border-slate-200 bg-slate-50/90 p-4 shadow-inner">
+              <div className="mb-3 flex items-center justify-between border-b border-slate-200/80 px-2 pb-2.5">
+                <div className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-full bg-rose-400" />
+                  <span className="size-2.5 rounded-full bg-amber-400" />
+                  <span className="size-2.5 rounded-full bg-emerald-400" />
+                </div>
+                <span className="rounded-full bg-white px-3 py-0.5 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200/80">
+                  {activeFeature === 0 && 'ホーム / 受験カレンダー / マイページ'}
+                  {activeFeature === 1 && '試験対策 ＞ TOEIC・体験記AI分析'}
+                  {activeFeature === 2 && '試験対策 ＞ 音声模擬面接・小論文添削'}
+                  {activeFeature === 3 && '舞鶴工業高等専門学校 学内限定コミュニティ'}
+                </span>
+                <span className="text-[10px] font-bold text-emerald-600">PREVIEW</span>
+              </div>
+
+              <FeatureScreenMock step={activeFeature} />
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. はじめ方：対策アプリの起動＆ホーム画面追加（PWAガイド） */}
+      {/* 4. Bentoグリッド型：導入ステップ ＆ ホーム画面追加（PWAガイド） */}
       <section
         id="app-install"
-        className="border-t border-white/10 bg-gradient-to-b from-slate-950 via-[#0b1526] to-slate-950 py-20 text-white sm:py-28"
+        className="border-t border-slate-200/80 bg-white py-20 sm:py-28"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-emerald-400">
-              <Smartphone size={14} />
-              Get Started in 2 Steps
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
+              <Smartphone size={13} />
+              How to Start (PWA & Community)
             </p>
-            <h2 className="mt-3 text-2xl font-bold sm:text-4xl">まずは対策アプリを開いて、ホーム画面に追加しよう</h2>
-            <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-              App Store や Google Play からのダウンロードは不要です。ブラウザで開いてホーム画面に追加するだけで、
-              通知・フルスクリーン表示の専用アプリとしてすぐ使い始められます。
+            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              使い始め方はシンプル。3ステップで完結
+            </h2>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+              ストアからのインストールは不要。ブラウザで開いてホーム画面に追加するだけで、専用アプリとしてすぐに使えます。
             </p>
           </Reveal>
 
-          <div className="mt-12 grid gap-6 lg:grid-cols-2">
-            {/* Step 1: 対策アプリを開く ＆ PWA追加 */}
-            <Reveal>
-              <div className="flex h-full flex-col justify-between rounded-3xl border border-emerald-400/35 bg-gradient-to-br from-emerald-950/40 via-slate-900/90 to-slate-900 p-7 shadow-2xl sm:p-9">
+          {/* Bento Box グリッド */}
+          <div className="mt-12 grid gap-6 lg:grid-cols-12">
+            {/* タイル1（大きく目立つメイン導線：対策アプリ起動） */}
+            <Reveal className="lg:col-span-7">
+              <div className="flex h-full flex-col justify-between rounded-[2rem] border border-emerald-200 bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-white p-7 shadow-lg shadow-emerald-900/5 sm:p-9">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-emerald-500/20 px-3.5 py-1 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">
-                      STEP 1 / 個人対策アプリを使う
+                    <span className="rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-bold text-white">
+                      STEP 01 / 個人対策アプリを開く
                     </span>
-                    <span className="text-xs text-slate-400">iPhone / Android / PC 対応</span>
+                    <span className="text-xs font-semibold text-emerald-800">iOS / Android / PC</span>
                   </div>
-                  <h3 className="mt-4 text-xl font-bold text-white sm:text-2xl">
-                    編入対策アプリを開き、ホーム画面に追加
+                  <h3 className="mt-5 text-xl font-extrabold text-slate-900 sm:text-2xl">
+                    まずは編入対策アプリを開いて、志望校と現在のスコアを登録
                   </h3>
-                  <p className="mt-2.5 text-sm leading-7 text-slate-300">
-                    下のボタンからアプリを開き、舞鶴高専のメールアドレス（<code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-emerald-200">@g.maizuru-ct.ac.jp</code>）に届く確認コードを入力するだけで利用開始できます。
+                  <p className="mt-3 text-sm leading-7 text-slate-600">
+                    下のボタンからアプリを開き、舞鶴高専のメールアドレス（<code className="rounded bg-white px-1.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">@g.maizuru-ct.ac.jp</code>）に届く確認コードを入力するだけで利用開始できます。
                   </p>
-
-                  <div className="mt-5 space-y-2.5 rounded-2xl border border-white/10 bg-slate-950/60 p-4 text-xs leading-6 text-slate-300">
-                    <p className="font-bold text-emerald-300">📱 スマホのホーム画面への追加方法（10秒）</p>
-                    <p>
-                      <strong className="text-white">iPhone (Safari):</strong> 画面下の共有アイコン（□↑）→「ホーム画面に追加」をタップ
-                    </p>
-                    <p>
-                      <strong className="text-white">Android (Chrome):</strong> 右上の「︙」メニュー →「ホーム画面に追加（アプリをインストール）」をタップ
-                    </p>
-                  </div>
                 </div>
 
-                <div className="mt-7">
+                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                   <a
                     href="https://hennyu-v2-rbvs-peach.vercel.app"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 px-6 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:from-emerald-300 hover:to-teal-300"
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-7 py-4 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500"
                   >
                     編入対策アプリを今すぐ開く
                     <ExternalLink size={16} />
                   </a>
+                  <span className="text-xs font-medium text-slate-500">
+                    ※ ホーム画面のボタンからコミュニティへも移動できます
+                  </span>
                 </div>
               </div>
             </Reveal>
 
-            {/* Step 2: 学内限定コミュニティに入る */}
-            <Reveal delay={120}>
-              <div className="flex h-full flex-col justify-between rounded-3xl border border-indigo-400/35 bg-gradient-to-br from-indigo-950/40 via-slate-900/90 to-slate-900 p-7 shadow-2xl sm:p-9">
+            {/* タイル2（スマホのホーム画面追加手順） */}
+            <Reveal delay={80} className="lg:col-span-5">
+              <div className="flex h-full flex-col justify-between rounded-[2rem] border border-slate-200 bg-slate-50/80 p-7 sm:p-8">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-indigo-500/20 px-3.5 py-1 text-xs font-bold text-indigo-300 ring-1 ring-indigo-400/30">
-                      STEP 2 / 学内限定コミュニティに入る
-                    </span>
-                    <span className="text-xs text-slate-400">舞鶴高専生限定ルーム</span>
-                  </div>
-                  <h3 className="mt-4 text-xl font-bold text-white sm:text-2xl">
-                    同じ学校の仲間・先輩と過去問や体験談を共有
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-800 ring-1 ring-slate-200">
+                    <Smartphone size={13} className="text-emerald-600" />
+                    STEP 02 / 10秒でアプリ化
+                  </span>
+                  <h3 className="mt-4 text-lg font-extrabold text-slate-900">
+                    スマホのホーム画面に追加（PWA）
                   </h3>
-                  <p className="mt-2.5 text-sm leading-7 text-slate-300">
-                    対策アプリのホーム画面にある「🏫 学内限定コミュニティを開く」ボタン、または下のログインフォームから入室できます。同じ学内ドメイン認証のメンバーだけのクローズドな掲示板です。
-                  </p>
-
-                  <ul className="mt-5 space-y-2.5 rounded-2xl border border-white/10 bg-slate-950/60 p-4 text-xs leading-6 text-slate-300">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 size={15} className="shrink-0 text-indigo-400" />
-                      <span>過去問PDF（最大15MB）・口頭試問レポート・参考リンクを共有</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 size={15} className="shrink-0 text-indigo-400" />
-                      <span>推薦・学力・TOEIC・志望校別のカテゴリ検索で欲しい情報に即アクセス</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 size={15} className="shrink-0 text-indigo-400" />
-                      <span>一度ログインすれば次回以降もワンタップで入室可能</span>
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="mt-7">
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('login-section')}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-indigo-600 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-indigo-600/25 transition hover:from-indigo-400 hover:to-indigo-500"
-                  >
-                    下のフォームから学内コミュニティへ入室
-                    <ArrowDown size={16} />
-                  </button>
+                  <div className="mt-4 space-y-3 text-xs leading-6 text-slate-600 sm:text-sm">
+                    <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
+                      <p className="font-bold text-slate-900">iPhone（Safari）の場合</p>
+                      <p className="mt-0.5">画面下の共有ボタン（□↑）→「ホーム画面に追加」をタップ</p>
+                    </div>
+                    <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
+                      <p className="font-bold text-slate-900">Android（Chrome）の場合</p>
+                      <p className="mt-0.5">右上の「︙」メニュー →「ホーム画面に追加」をタップ</p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </Reveal>
-          </div>
-        </div>
-      </section>
 
-      {/* 4. 2つのアプリの使い分け ＆ 4ステップ活用フロー */}
-      <section
-        id="ecosystem"
-        className="border-t border-white/10 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 py-20 text-white sm:py-28"
-      >
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <Reveal className="text-center">
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">Workflow & Usage</p>
-            <h2 className="mt-3 text-2xl font-bold sm:text-4xl">「個人対策アプリ」×「学内コミュニティ」の使い方</h2>
-            <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-              毎日の学習計画・TOEIC分析・AI面接・小論文添削は「個人対策アプリ」で進め、
-              舞鶴高専の先輩・同期にしか聞けない過去問PDFや授業・推薦の相談は「学内コミュニティ」で共有します。
-            </p>
-          </Reveal>
-
-          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {/* タイル3〜5（下段3カラムで日々のサイクルと学内共有を解説） */}
             {[
               {
-                step: 'STEP 01',
-                tag: '本体アプリ',
-                title: '志望校登録 ＆ 合否判定・日程管理',
-                desc: '第1〜第3志望校と現在のTOEIC・席次・平均点を登録。試験日カウントダウンと受験カレンダーで出願締切を管理します。',
-                icon: Calendar,
-              },
-              {
-                step: 'STEP 02',
-                tag: '本体アプリ',
-                title: '体験記分析 ＆ 4科目AI対策',
-                desc: '毎日自動で増える合格体験記データから目標TOEICを分析し、数学・TOEIC・音声模擬面接・AI小論文添削で実力を高めます。',
+                step: 'DAILY PREP',
+                title: 'AI模擬面接・小論文添削・TOEIC分析',
+                desc: '合格体験記データから目標TOEICを算出し、毎日4科目のAI演習で実力を伸ばします。',
                 icon: Bot,
+                tone: 'text-emerald-600 bg-emerald-50 ring-emerald-200',
               },
               {
-                step: 'STEP 03',
-                tag: '学内コミュニティ',
-                title: '学内メールで舞鶴高専ルームへ',
-                desc: '本体アプリのボタンまたは下のフォームから @g.maizuru-ct.ac.jp を入力し、確認コードで学内専用ルームへ入室します。',
+                step: 'STEP 03 / COMMUNITY',
+                title: '学内限定コミュニティへ入室',
+                desc: '下のフォームから @g.maizuru-ct.ac.jp で認証し、舞鶴高専生だけの掲示板に参加。',
                 icon: ShieldCheck,
+                tone: 'text-indigo-600 bg-indigo-50 ring-indigo-200',
               },
               {
-                step: 'STEP 04',
-                tag: '学内コミュニティ',
-                title: '過去問PDF・面接レポートを共有',
-                desc: '先輩が残した過去問PDF（15MBまで）や口頭試問レポートを検索し、自分の質問や知見も投稿して後輩へ繋ぎます。',
+                step: 'SHARE & ARCHIVE',
+                title: '過去問PDF（15MB）や体験談を共有',
+                desc: '先輩が残した過去問PDFや口頭試問レポートを検索し、自分の知見も後輩へ繋ぎます。',
                 icon: Users,
+                tone: 'text-teal-600 bg-teal-50 ring-teal-200',
               },
-            ].map((card, i) => {
-              const Icon = card.icon;
+            ].map((item, i) => {
+              const Icon = item.icon;
               return (
-                <Reveal key={card.step} delay={i * 100}>
-                  <div className="flex h-full flex-col justify-between rounded-3xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-md transition hover:border-emerald-400/40 hover:bg-white/[0.07]">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold tracking-wider text-emerald-300">{card.step}</span>
-                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
-                          {card.tag}
-                        </span>
-                      </div>
-                      <div className="mt-4 grid size-10 place-items-center rounded-xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30">
+                <Reveal key={item.step} delay={i * 70} className="lg:col-span-4">
+                  <div className="h-full rounded-[1.75rem] border border-slate-200/90 bg-white p-6 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+                    <div className="flex items-center justify-between">
+                      <div className={`grid size-10 place-items-center rounded-xl ring-1 ${item.tone}`}>
                         <Icon size={18} />
                       </div>
-                      <h3 className="mt-4 text-base font-bold text-white">{card.title}</h3>
-                      <p className="mt-2 text-xs leading-6 text-slate-300 sm:text-sm">{card.desc}</p>
+                      <span className="text-[11px] font-bold tracking-wider text-slate-400">{item.step}</span>
                     </div>
+                    <h4 className="mt-4 text-base font-extrabold text-slate-900">{item.title}</h4>
+                    <p className="mt-2 text-xs leading-6 text-slate-600 sm:text-sm">{item.desc}</p>
                   </div>
                 </Reveal>
               );
@@ -836,33 +792,32 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
         </div>
       </section>
 
-      {/* 4. ログインセクション（ガラス建築＆入室カード） */}
-      <section id="login-section" className="relative overflow-hidden border-t border-white/10 py-20 sm:py-28">
+      {/* 5. 明るいキャンパス背景 × 学内限定コミュニティ入室セクション */}
+      <section
+        id="login-section"
+        className="relative overflow-hidden border-t border-slate-200/80 bg-gradient-to-br from-indigo-50/70 via-[#F8FAFC] to-emerald-50/60 py-20 sm:py-28"
+      >
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-cover bg-center"
+          className="absolute inset-0 bg-cover bg-center opacity-[0.07]"
           style={{ backgroundImage: `url("${LOGIN_BG_IMAGE}")` }}
         />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-slate-900/80 to-indigo-950/85"
-        />
 
-        <main className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14 lg:px-8">
-          <Reveal className="text-white">
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-medium text-cyan-100 ring-1 ring-white/20 backdrop-blur-md">
-              <ShieldCheck size={14} className="text-cyan-300" />
-              学内ドメイン自動認証
+        <main className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14 lg:px-8">
+          <Reveal>
+            <p className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-sm">
+              <ShieldCheck size={14} className="text-indigo-600" />
+              学内ドメイン自動認証（@g.maizuru-ct.ac.jp）
             </p>
-            <h2 className="mt-6 max-w-2xl text-[1.75rem] font-bold leading-[1.45] tracking-[0.03em] sm:text-4xl sm:leading-[1.4]">
-              さあ、舞鶴高専の
-              <br className="hidden sm:block" />
-              学内ルームへ入室しましょう。
+            <h2 className="mt-5 max-w-2xl text-2xl font-extrabold leading-[1.35] tracking-tight text-slate-900 sm:text-4xl">
+              舞鶴高専の仲間だけの
+              <br />
+              学内限定コミュニティへ入室する。
             </h2>
-            <p className="mt-5 max-w-xl text-sm leading-8 text-slate-200 sm:text-base sm:leading-8">
-              6〜8桁のワンタイムコードでログインでき、ログアウトするまでログイン状態は維持されます。
+            <p className="mt-4 max-w-xl text-sm leading-7 text-slate-600 sm:text-base sm:leading-8">
+              6〜8桁のワンタイムコードでログインでき、ログアウトするまでログイン状態は維持されます。過去問PDFの閲覧・投稿や推薦・面接相談はこちらのルームで行えます。
             </p>
-            <ul className="mt-8 flex flex-wrap gap-2.5 text-sm">
+            <ul className="mt-7 flex flex-wrap gap-2.5 text-xs font-bold sm:text-sm">
               {[
                 { icon: ShieldCheck, text: '学内メールで本人確認' },
                 { icon: FileText, text: '過去問PDF・URLを添付' },
@@ -870,23 +825,23 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
               ].map(({ icon: BadgeIcon, text }) => (
                 <li
                   key={text}
-                  className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 font-medium text-white ring-1 ring-white/20 backdrop-blur-md"
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-slate-700 shadow-sm"
                 >
-                  <BadgeIcon size={15} className="text-cyan-300" />
+                  <BadgeIcon size={15} className="text-indigo-600" />
                   {text}
                 </li>
               ))}
             </ul>
           </Reveal>
 
-          <Reveal delay={120}>
-            <section className="rounded-3xl bg-white/95 p-6 shadow-2xl shadow-slate-950/40 ring-1 ring-white/40 backdrop-blur-xl sm:p-8">
+          <Reveal delay={100}>
+            <section className="rounded-[2rem] border border-slate-200/90 bg-white p-6 shadow-2xl shadow-slate-300/50 sm:p-8">
               <div className="flex items-center gap-3">
-                <div className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 text-white shadow-md shadow-indigo-500/30">
-                  <School size={19} />
+                <div className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25">
+                  <School size={20} />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold tracking-wide text-slate-900">学内ルームに入る</h3>
+                  <h3 className="text-lg font-extrabold tracking-tight text-slate-900">学内ルームに入る</h3>
                   <p className="text-xs leading-5 text-slate-500">メールアドレスから学校名を自動判定します。</p>
                 </div>
               </div>
@@ -899,7 +854,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                   else void handleVerify();
                 }}
               >
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-sm font-bold text-slate-800">
                   学内メールアドレス
                   <input
                     type="email"
@@ -918,7 +873,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                 </label>
 
                 {emailInput.trim() && preview.valid && (
-                  <p className="flex items-start gap-2.5 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-950 ring-1 ring-indigo-100">
+                  <p className="flex items-start gap-2.5 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-950 ring-1 ring-indigo-200">
                     <School size={16} className="mt-0.5 shrink-0 text-indigo-600" />
                     <span className="leading-6">
                       自動判定: <strong className="font-bold">{preview.schoolName}</strong>
@@ -927,14 +882,14 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                   </p>
                 )}
                 {emailInput.trim() && !preview.valid && preview.error && (
-                  <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-700 ring-1 ring-rose-100">
+                  <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-700 ring-1 ring-rose-200">
                     {preview.error}
                   </p>
                 )}
 
                 {otpSent && (
-                  <div className="space-y-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/80">
-                    <label className="block text-sm font-semibold text-slate-800">
+                  <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <label className="block text-sm font-bold text-slate-800">
                       確認コード（6〜8桁）
                       <input
                         inputMode="numeric"
@@ -947,7 +902,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                       />
                     </label>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="block text-sm font-semibold text-slate-800">
+                      <label className="block text-sm font-bold text-slate-800">
                         表示名
                         <input
                           value={nicknameInput}
@@ -956,7 +911,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                           className={inputClass}
                         />
                       </label>
-                      <label className="block text-sm font-semibold text-slate-800">
+                      <label className="block text-sm font-bold text-slate-800">
                         学科・学年
                         <input
                           value={deptInput}
@@ -966,7 +921,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                         />
                       </label>
                     </div>
-                    <label className="block text-sm font-semibold text-slate-800">
+                    <label className="block text-sm font-bold text-slate-800">
                       志望校（任意）
                       <input
                         value={targetInput}
@@ -979,12 +934,12 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                 )}
 
                 {authMessage && (
-                  <p className="rounded-xl bg-cyan-50 px-4 py-3 text-sm leading-6 text-cyan-950 ring-1 ring-cyan-100">
+                  <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-950 ring-1 ring-emerald-200">
                     {authMessage}
                   </p>
                 )}
                 {authError && (
-                  <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-700 ring-1 ring-rose-100">
+                  <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-700 ring-1 ring-rose-200">
                     {authError}
                   </p>
                 )}
@@ -992,7 +947,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                 <button
                   type="submit"
                   disabled={authLoading}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3.5 text-sm font-bold tracking-wide text-white shadow-lg shadow-indigo-600/25 transition hover:from-indigo-500 hover:to-indigo-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3.5 text-sm font-bold tracking-wide text-white shadow-lg shadow-indigo-600/20 transition hover:from-indigo-500 hover:to-indigo-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:opacity-60"
                 >
                   {authLoading ? (
                     <LoaderCircle className="animate-spin" size={16} />
@@ -1019,77 +974,73 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
         </main>
       </section>
 
-      <footer className="border-t border-white/10 bg-slate-950 py-8 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-8 text-center text-xs font-medium text-slate-500">
         <p>高専編入サポート ＆ 舞鶴工業高等専門学校 学内限定コミュニティ — 非公開</p>
       </footer>
     </div>
   );
 }
 
-// スクロール位置に応じて切り替わる4種類の実機再現UIプレビューカード
+// 明るいライトテーマの実機UIプレビューカード
 function FeatureScreenMock({ step }: { step: number }) {
-  // 0: ホーム / 合否判定 / カレンダー / 体験記毎日自動収集（実機のダーク×エメラルドUI再現）
   if (step === 0) {
     return (
-      <div className="space-y-3 rounded-2xl bg-[#0B1220] p-4 text-white ring-1 ring-white/10 transition-all duration-500">
-        {/* 志望校カウントダウンカード */}
-        <div className="rounded-xl border border-emerald-500/40 bg-[#0F1E24] p-3.5">
+      <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 text-slate-900 shadow-sm">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
           <div className="flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
                 <span className="rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">第1希望</span>
-                <span className="text-sm font-bold text-white">東北大学</span>
+                <span className="text-sm font-extrabold text-slate-900">東北大学</span>
               </div>
-              <p className="mt-1 text-[11px] text-slate-300">工学部 機械知能・航空工学科 ・ 8/20(金)</p>
+              <p className="mt-1 text-[11px] font-medium text-slate-600">工学部 機械知能・航空工学科 ・ 8/20(金)</p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] text-emerald-300">試験まで</p>
-              <p className="text-lg font-bold text-emerald-400">
+              <p className="text-[10px] font-bold text-emerald-700">試験まで</p>
+              <p className="text-lg font-extrabold text-emerald-600">
                 あと <span className="text-2xl">245</span> 日
               </p>
             </div>
           </div>
-          <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2 text-[11px] text-slate-300">
-            <span>出願・対策 ToDo (0/5)</span>
-            <span className="text-emerald-300">受験カレンダー連携中</span>
+          <div className="mt-2.5 flex items-center justify-between border-t border-emerald-200/70 pt-2 text-[11px] font-medium text-slate-600">
+            <span>出願・対策 ToDo (2/5 完了)</span>
+            <span className="font-bold text-emerald-700">受験カレンダー連携中</span>
           </div>
         </div>
 
-        {/* マイページ合否判定カード */}
-        <div className="rounded-xl border border-white/10 bg-[#111927] p-3.5">
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-white">合否判定（マイページ）</span>
-            <span className="text-[11px] text-slate-400">TOEIC 860 / 席次 1/40位 / 平均 95点</span>
+            <span className="font-extrabold text-slate-900">合否判定（マイページ）</span>
+            <span className="text-[11px] font-medium text-slate-500">TOEIC 860 / 席次 1/40位 / 平均 95点</span>
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-2">
-            <div className="flex items-center gap-2.5 rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2.5">
+            <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-white p-2.5">
               <span className="grid size-8 shrink-0 place-items-center rounded-md bg-emerald-600 text-xs font-bold text-white">
                 A判定
               </span>
               <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">東北大学</p>
-                <p className="text-[10px] text-emerald-300">合格有力 (84pt)</p>
+                <p className="truncate text-xs font-bold text-slate-900">東北大学</p>
+                <p className="text-[10px] font-semibold text-emerald-600">合格有力 (84pt)</p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 rounded-lg border border-blue-500/35 bg-blue-950/30 p-2.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-blue-600 text-xs font-bold text-white">
+            <div className="flex items-center gap-2.5 rounded-lg border border-indigo-200 bg-white p-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-indigo-600 text-xs font-bold text-white">
                 S判定
               </span>
               <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">岡山大学</p>
-                <p className="text-[10px] text-blue-300">合格最有力 (98pt)</p>
+                <p className="truncate text-xs font-bold text-slate-900">岡山大学</p>
+                <p className="text-[10px] font-semibold text-indigo-600">合格最有力 (98pt)</p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 体験記＆AIニュースサマリー */}
-        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#111927] px-3.5 py-2.5 text-xs">
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs">
           <div>
-            <p className="font-bold text-white">合格体験記データベース（毎日自動増加中）</p>
-            <p className="text-[10px] text-slate-400">ZENPEN 638件 ・ note 760件 ・ オンライン編入学院 279件</p>
+            <p className="font-bold text-slate-900">合格体験記データベース（毎日自動増加中）</p>
+            <p className="text-[10px] text-slate-500">ZENPEN 638件 ・ note 760件 ・ オンライン編入学院 279件</p>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
             <Newspaper size={11} /> AI最新入試動向
           </span>
         </div>
@@ -1097,163 +1048,119 @@ function FeatureScreenMock({ step }: { step: number }) {
     );
   }
 
-  // 1: 試験対策 ＞ TOEIC（スコアトラッカー・体験記スコア分布・Gemini AI分析）
   if (step === 1) {
     return (
-      <div className="space-y-3 rounded-2xl bg-[#0B1220] p-4 text-white ring-1 ring-white/10 transition-all duration-500">
-        {/* 4科目タブ */}
-        <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#111927] p-1 text-center text-[11px] font-bold">
-          <span className="py-1.5 text-slate-400">数学</span>
-          <span className="rounded-lg bg-emerald-600 py-1.5 text-white">TOEIC</span>
-          <span className="py-1.5 text-slate-400">面接</span>
-          <span className="py-1.5 text-slate-400">小論文</span>
+      <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 text-slate-900 shadow-sm">
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 text-center text-[11px] font-bold">
+          <span className="py-1.5 text-slate-500">数学</span>
+          <span className="rounded-lg bg-white py-1.5 text-emerald-700 shadow-sm">TOEIC</span>
+          <span className="py-1.5 text-slate-500">面接</span>
+          <span className="py-1.5 text-slate-500">小論文</span>
         </div>
 
-        {/* 合格ラインとの差 */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-xl border border-white/10 bg-[#111927] p-3">
-            <p className="text-[10px] text-slate-400">東北大 目安(780点)まで</p>
-            <p className="mt-1 text-lg font-bold text-cyan-400">あと 50点</p>
-            <p className="mt-0.5 text-[10px] text-slate-400">現在 730点 → 目標 800点</p>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">東北大学 合格者TOEIC分布</span>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+              推奨目標: 820点以上
+            </span>
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#111927] p-3">
-            <p className="text-[10px] text-slate-400">必要勉強時間の目安</p>
-            <p className="mt-1 text-lg font-bold text-white">約 120時間</p>
-            <p className="mt-0.5 text-[10px] text-cyan-300">1日 約1.4時間 (86分)</p>
-          </div>
-        </div>
-
-        {/* 合格体験記のTOEICスコア分布 */}
-        <div className="rounded-xl border border-white/10 bg-[#111927] p-3.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-white">合格体験記のTOEICスコア分布（全18件）</span>
-            <span className="text-amber-400">■ あなたの現在帯 (730点)</span>
-          </div>
-          <div className="mt-3 grid grid-cols-6 items-end gap-1.5 text-center text-[10px]">
-            {[
-              { label: '~645', count: '3件', h: 'h-7', active: false },
-              { label: '650~', count: '2件', h: 'h-5', active: false },
-              { label: '700~', count: '2件', h: 'h-5', active: true },
-              { label: '750~', count: '3件', h: 'h-7', active: false },
-              { label: '800~', count: '4件', h: 'h-9', active: false },
-              { label: '850~', count: '4件', h: 'h-9', active: false },
-            ].map((bar) => (
-              <div key={bar.label} className="flex flex-col items-center gap-1">
-                <span className="text-[9px] text-slate-400">{bar.count}</span>
-                <div className={`w-full rounded-t ${bar.h} ${bar.active ? 'bg-amber-400' : 'bg-emerald-400'}`} />
-                <span className="text-[9px] text-slate-300">{bar.label}</span>
-              </div>
-            ))}
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/80">
+              <p className="text-[10px] text-slate-400">合格者平均</p>
+              <p className="text-sm font-extrabold text-slate-900">815点</p>
+            </div>
+            <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/80">
+              <p className="text-[10px] text-slate-400">現在スコア</p>
+              <p className="text-sm font-extrabold text-emerald-600">860点</p>
+            </div>
+            <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/80">
+              <p className="text-[10px] text-slate-400">安全圏差</p>
+              <p className="text-sm font-extrabold text-indigo-600">+40点達成</p>
+            </div>
           </div>
         </div>
 
-        {/* Gemini AI分析コメント */}
-        <div className="rounded-xl border border-emerald-500/35 bg-[#0F1E24] p-3 text-xs">
-          <p className="font-bold text-emerald-300">✦ 志望校別 体験記フルAI分析結果</p>
-          <p className="mt-1 text-[11px] leading-5 text-slate-200">
-            合格者平均780点に肉薄しています。早期に800点を取得し、配点の高い数学・専門科目へリソースを集中する戦略が最適です。
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs">
+          <p className="font-extrabold text-indigo-900">✨ Gemini AI 学習戦略アドバイス</p>
+          <p className="mt-1 leading-5 text-slate-700">
+            TOEICは安全圏に到達しています。今後は専門科目と数学の過去問演習に1日2.5時間を配分するのが最適です。
           </p>
         </div>
       </div>
     );
   }
 
-  // 2: 試験対策 ＞ 音声模擬面接 & AI小論文添削
   if (step === 2) {
     return (
-      <div className="space-y-3 rounded-2xl bg-[#0B1220] p-4 text-white ring-1 ring-white/10 transition-all duration-500">
-        {/* 4科目タブ */}
-        <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#111927] p-1 text-center text-[11px] font-bold">
-          <span className="py-1.5 text-slate-400">数学</span>
-          <span className="py-1.5 text-slate-400">TOEIC</span>
-          <span className="rounded-lg bg-emerald-600 py-1.5 text-white">面接</span>
-          <span className="rounded-lg bg-emerald-900/60 py-1.5 text-emerald-200">小論文</span>
-        </div>
-
-        {/* 模擬面接カード */}
-        <div className="rounded-xl border border-emerald-500/35 bg-[#0F1E24] p-3.5">
+      <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 text-slate-900 shadow-sm">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Mic size={15} className="text-emerald-400" />
-              <span className="text-xs font-bold text-white">音声AI模擬面接（東北大学 担当教授）</span>
-            </div>
-            <div className="flex gap-1 text-[10px]">
-              <span className="rounded bg-emerald-600 px-2 py-0.5 font-bold">標準面接</span>
-              <span className="rounded bg-white/10 px-2 py-0.5 text-slate-300">圧迫面接</span>
-              <span className="rounded bg-white/10 px-2 py-0.5 text-slate-300">口頭試問</span>
-            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+              <Mic size={14} className="text-emerald-600" /> AI教授との音声模擬面接（口頭試問モード）
+            </span>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+              質問ノート連動中
+            </span>
           </div>
-          <p className="mt-2 rounded-lg bg-black/30 p-2.5 text-[11px] leading-5 text-slate-200">
-            「「開始する」を押すと、志望校の教授が本番形式の音声セッションを始めます。（面接質問ノートの登録質問を優先出題 ON）」
+          <p className="mt-2 rounded-lg bg-white p-2.5 text-xs leading-5 text-slate-700 ring-1 ring-emerald-100">
+            「高専での卒業研究テーマについて、工学的意義と課題を1分以内で説明してください。」
           </p>
         </div>
 
-        {/* 小論文演習＆AI小論文添削カード */}
-        <div className="rounded-xl border border-white/10 bg-[#111927] p-3.5">
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
           <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5">
-              <PenTool size={14} className="text-emerald-400" />
-              <span className="font-bold text-white">小論文演習 ＆ AI小論文添削</span>
-            </div>
-            <span className="font-bold text-emerald-400">45:00 ・ 754 / 800字 (94%)</span>
+            <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
+              <PenTool size={13} className="text-indigo-600" /> 工学系 小論文演習 ＆ AI添削
+            </span>
+            <span className="inline-flex items-center gap-1 font-bold text-amber-600">
+              <Clock3 size={12} /> 残り 42:15
+            </span>
           </div>
-          <p className="mt-2 rounded-lg bg-[#0B1220] p-2.5 text-[11px] leading-5 text-slate-300">
-            テーマ：「製造や工学分野におけるAI活用の利点と課題を挙げ、技術者としてどのように向き合うべきか論じなさい。」
-          </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full w-[94%] rounded-full bg-emerald-500" />
+          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200">
+            <div className="h-full w-4/5 rounded-full bg-gradient-to-r from-emerald-500 to-indigo-500" />
+          </div>
+          <div className="mt-1.5 flex justify-between text-[10px] font-medium text-slate-500">
+            <span>現在 640字 / 目標 800字</span>
+            <span className="font-bold text-indigo-600">論理構成・専門用語を即時採点</span>
           </div>
         </div>
       </div>
     );
   }
 
-  // 3: 舞鶴高専 学内限定コミュニティ
   return (
-    <div className="space-y-3.5 rounded-2xl bg-slate-100 p-4 text-slate-900 ring-1 ring-slate-200 transition-all duration-500">
-      <div className="flex items-center justify-between rounded-xl bg-slate-900 px-4 py-3 text-white">
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck size={18} className="text-cyan-400" />
-          <span className="text-xs font-bold">舞鶴工業高等専門学校 限定ルーム</span>
+    <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 text-slate-900 shadow-sm">
+      <div className="flex items-center justify-between rounded-xl bg-indigo-50/80 px-3.5 py-2.5 ring-1 ring-indigo-100">
+        <div>
+          <p className="text-xs font-extrabold text-indigo-950">舞鶴工業高等専門学校 学内限定ルーム</p>
+          <p className="text-[10px] text-indigo-700">@g.maizuru-ct.ac.jp 認証済みメンバーのみ閲覧可能</p>
         </div>
-        <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-          @g.maizuru-ct.ac.jp
-        </span>
+        <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-bold text-white">非公開</span>
       </div>
 
-      <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-          <BookOpen size={11} /> 過去問・PDF共有
-        </span>
-        <p className="mt-2 text-sm font-bold text-slate-900">
-          推薦入試の口頭試問レポート＆自作解答PDF（H30〜R7）
-        </p>
-        <p className="mt-1.5 text-xs leading-6 text-slate-600">
-          面接官3名・15分間で聞かれた質問リストと、過去問の略解をPDFにまとめました。後輩の参考になれば！
-        </p>
-
-        <div className="mt-3 space-y-2">
-          <div className="flex items-center gap-2.5 rounded-xl bg-rose-50/70 px-3 py-2 text-xs font-semibold text-slate-800 ring-1 ring-rose-200/80">
-            <FileText size={15} className="shrink-0 text-rose-600" />
-            <span className="truncate">R3-R7_編入数学_略解まとめ.pdf (4.2MB)</span>
+      <div className="space-y-2">
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="flex items-center gap-2">
+            <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700">過去問PDF</span>
+            <span className="text-xs font-bold text-slate-900">令和7年度 編入試験 数学・専門科目 解答メモ</span>
           </div>
-          <div className="flex items-center gap-2.5 rounded-xl bg-indigo-50/70 px-3 py-2 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200/80">
-            <Link2 size={15} className="shrink-0 text-indigo-600" />
-            <span className="truncate">募集要項・出題範囲シラバス公式ページ</span>
-          </div>
+          <p className="mt-1.5 inline-flex items-center gap-1 rounded bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+            <FileText size={11} className="text-rose-500" /> maizuru_transfer_math_2025.pdf (4.2MB)
+          </p>
         </div>
 
-        <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-          <span>機械工学 5年 ・ 舞鶴高専ルーム</span>
-          <span className="inline-flex items-center gap-1 font-bold text-indigo-600">
-            <ThumbsUp size={12} /> 18 ・ 返信 5件
-          </span>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="flex items-center gap-2">
+            <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">推薦・面接</span>
+            <span className="text-xs font-bold text-slate-900">口頭試問で聞かれた微分方程式と制御工学の質問まとめ</span>
+          </div>
+          <p className="mt-1 text-[10px] text-slate-500">機械工学科 5年 ・ いいね 14 ・ 返信 5件</p>
         </div>
       </div>
     </div>
   );
 }
-
 function CommunityBoard({
   session,
   onSessionChange,
