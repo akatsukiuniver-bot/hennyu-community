@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon, Bot } from 'lucide-react';
 import {
   COMMUNITY_CATEGORIES,
   PDF_MAX_BYTES,
@@ -1157,6 +1157,54 @@ function CommunityBoard({
     return n;
   });
   const [onlyWithPdf, setOnlyWithPdf] = useState(false);
+  const [ultronOpen, setUltronOpen] = useState(false);
+  const [ultronInput, setUltronInput] = useState('');
+  const [ultronLoading, setUltronLoading] = useState(false);
+  const [ultronContext, setUltronContext] = useState<string>('');
+  const [ultronMessages, setUltronMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([
+    {
+      role: 'assistant',
+      content: 'OPEN ULTRON 起動完了。学科・志望校に合わせた編入学習計画、過去問の出題傾向分析、先輩への質問文作成をサポートします。',
+    },
+  ]);
+
+  const askUltron = async (promptText?: string, contextText?: string) => {
+    const q = (promptText ?? ultronInput).trim();
+    if (!q || ultronLoading) return;
+    const activeCtx = contextText !== undefined ? contextText : ultronContext;
+    if (contextText !== undefined) setUltronContext(contextText);
+    const nextMsgs = [...ultronMessages, { role: 'user' as const, content: q }];
+    setUltronMessages(nextMsgs);
+    if (!promptText) setUltronInput('');
+    setUltronLoading(true);
+    try {
+      const res = await fetch('/api/jarvis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: nextMsgs.slice(-8),
+          profile: {
+            nickname: session?.nickname,
+            dept: session?.dept,
+            targetUniv: session?.targetUniv,
+          },
+          postContext: activeCtx,
+        }),
+      });
+      const data = await res.json();
+      setUltronMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: data.reply || data.error || '応答エラーが発生しました。' },
+      ]);
+    } catch {
+      setUltronMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: '通信エラーが発生しました。ネットワークを確認して再試行してください。' },
+      ]);
+    } finally {
+      setUltronLoading(false);
+    }
+  };
 
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'saved' | 'mine' | CommunityCategory>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'popular'>('newest');
@@ -1369,6 +1417,7 @@ function CommunityBoard({
               {session.isDemo ? ' ・ プレビュー' : ''}
             </p>
           </div>
+          <button type="button" onClick={() => setUltronOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-indigo-500/25 px-3 text-xs font-bold text-cyan-200 ring-1 ring-cyan-400/40 transition hover:from-cyan-500/35 hover:to-indigo-500/35"><Bot size={15} className="text-cyan-300" /><span>ULTRON</span></button>
           <button type="button" onClick={cycleThemePref} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-semibold text-slate-100 ring-1 ring-white/15 transition hover:bg-white/20">{isDark ? <Moon size={15} className="text-cyan-300" /> : <Sun size={15} className="text-amber-300" />}<span className="hidden sm:inline">{themePref === 'auto' ? (isDark ? '夜・自動' : '昼・自動') : isDark ? 'ダーク' : 'ライト'}</span></button>
           <button
             type="button"
@@ -1683,7 +1732,7 @@ function CommunityBoard({
                         {formatRelativeTime(post.createdAt)}
                       </p>
                     </div>
-                    <div className="flex shrink-0 gap-2"><button type="button" onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-semibold transition ${savedIds.includes(post.id) ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40' : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}><Bookmark size={13} />{savedIds.includes(post.id) ? '保存済' : '保存'}</button>
+                    <div className="flex shrink-0 gap-2"><button type="button" onClick={() => { setUltronOpen(true); askUltron(`この投稿「${post.title}」の学習ポイントと対策アプローチを教えてください。`, `タイトル: ${post.title}\n本文: ${post.body}\n添付PDF: ${post.attachmentPdfName || "なし"}`); }} className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${isDark ? 'bg-cyan-950/80 text-cyan-300 ring-1 ring-cyan-700/60 hover:bg-cyan-900/80' : 'bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200 hover:bg-cyan-100'}`}><Bot size={13} />AI解説</button><button type="button" onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-semibold transition ${savedIds.includes(post.id) ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40' : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}><Bookmark size={13} />{savedIds.includes(post.id) ? '保存済' : '保存'}</button>
                       <button
                         type="button"
                         onClick={() => void toggleLike(post.id)}
@@ -1829,6 +1878,108 @@ function CommunityBoard({
           </section>
         </aside>
       </div>
+
+      {ultronOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-end bg-black/60 p-0 backdrop-blur-xs sm:p-4">
+          <div className={`flex h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl sm:h-[640px] sm:max-w-md sm:rounded-2xl ${isDark ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700' : 'bg-white text-slate-900 ring-1 ring-slate-200'} shadow-2xl`}>
+            <div className="flex items-center justify-between bg-gradient-to-r from-slate-950 via-indigo-950 to-cyan-950 px-4 py-3 text-white">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/20 ring-1 ring-cyan-400/40">
+                  <Bot size={18} className="text-cyan-300" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold tracking-wide">OPEN ULTRON</p>
+                  <p className="text-[11px] text-cyan-200/80">高専編入パーソナルAIエージェント</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUltronOpen(false)}
+                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {ultronContext && (
+              <div className={`flex items-center justify-between border-b px-3.5 py-2 text-xs ${isDark ? 'border-slate-800 bg-slate-800/70 text-cyan-300' : 'border-slate-200 bg-cyan-50 text-cyan-800'}`}>
+                <span className="truncate">参照中: {ultronContext.split('\n')[0]}</span>
+                <button type="button" onClick={() => setUltronContext('')} className="ml-2 shrink-0 underline">解除</button>
+              </div>
+            )}
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
+              {ultronMessages.map((m, idx) => (
+                <div key={idx} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 leading-relaxed ${
+                      m.role === 'user'
+                        ? 'bg-indigo-600 text-white'
+                        : isDark
+                          ? 'bg-slate-800 text-slate-100 ring-1 ring-slate-700'
+                          : 'bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {m.content}
+                  </div>
+                </div>
+              ))}
+              {ultronLoading && (
+                <div className="flex items-center gap-2 text-xs text-cyan-400">
+                  <LoaderCircle size={14} className="animate-spin" />
+                  <span>OPEN ULTRON が解析中...</span>
+                </div>
+              )}
+            </div>
+
+            <div className={`border-t px-3 py-2 ${isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50'}`}>
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {[
+                  '今週の編入対策プランを作って',
+                  'TOEIC730点超えの勉強法',
+                  '先輩への質問文を添削して',
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => askUltron(preset)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                      isDark
+                        ? 'bg-slate-800 text-cyan-300 ring-1 ring-slate-700 hover:bg-slate-700'
+                        : 'bg-white text-indigo-700 ring-1 ring-slate-200 hover:bg-indigo-50'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  askUltron();
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  value={ultronInput}
+                  onChange={(e) => setUltronInput(e.target.value)}
+                  placeholder="志望校・過去問・勉強法を相談..."
+                  className={`flex-1 rounded-xl border px-3 py-2 text-sm ${
+                    isDark ? 'border-slate-700 bg-slate-800 text-slate-100' : 'border-slate-300 bg-white text-slate-900'
+                  }`}
+                />
+                <button
+                  type="submit"
+                  disabled={ultronLoading || !ultronInput.trim()}
+                  className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3.5 py-2 text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  <Send size={16} />
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmState && (
         <div className="fixed inset-0 z-30 grid place-items-end bg-slate-950/60 p-4 backdrop-blur-sm sm:place-items-center">
