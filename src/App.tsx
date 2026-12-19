@@ -1313,6 +1313,35 @@ function CommunityBoard({
       .trim();
   };
 
+  const playJarvisTacticalTone = (kind: 'boot' | 'scan' | 'complete' = 'complete') => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!activeAudioCtxRef.current) activeAudioCtxRef.current = new AudioCtx();
+      const ctx = activeAudioCtxRef.current;
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      if (kind === 'boot') {
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+      } else if (kind === 'scan') {
+        osc.frequency.setValueAtTime(640, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.1);
+      } else {
+        osc.frequency.setValueAtTime(580, now);
+        osc.frequency.exponentialRampToValueAtTime(920, now + 0.12);
+      }
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    } catch {}
+  };
+
   const stopAllJarvisAudio = () => {
     ttsGenerationIdRef.current += 1;
     speechQueueRef.current = [];
@@ -1359,56 +1388,49 @@ function CommunityBoard({
     ).trim();
     if (!activeKey) return null;
 
-    // 映画のJARVISのような落ち着いた重厚な低音バリトン＋自然な人間らしい抑揚を指示
-    const styledPrompt = `以下の日本語を、映画のアイアンマンに登場するJARVIS（ジャービス）のような、落ち着いた重厚な低音の男性ボイスで、人間らしく自然な間と抑揚をつけて読み上げてください：\n${exactFullText}`;
+    // 映画のJARVISそのものの落ち着いた知性・重厚バリトン・英国執事のような品格ある発声を指示
+    const styledPrompt = `映画アイアンマンのAI執事JARVIS（ジャービス）として、落ち着きと知性のある重厚な低音男性ボイスで、感情を込めすぎず品格のある自然な日本語の抑揚・間で読み上げてください：\n${exactFullText}`;
 
-    const ttsModels = ['gemini-2.5-flash-preview-tts'];
-    for (const ttsModel of ttsModels) {
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': activeKey,
-            },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: styledPrompt }] }],
-              generationConfig: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: jarvisVoiceName || 'Fenrir',
-                    },
+    try {
+      const res = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': activeKey,
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: styledPrompt }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: jarvisVoiceName || 'Fenrir',
                   },
                 },
               },
-            }),
-          }
-        );
-        if (!res.ok) {
-          console.warn('[JARVIS TTS]', ttsModel, res.status);
-          continue;
+            },
+          }),
         }
-        const data = await res.json();
-        const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!inlineData?.data) continue;
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inlineData?.data) return null;
 
-        const binary = atob(inlineData.data);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const binary = atob(inlineData.data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 
-        if (inlineData.mimeType && inlineData.mimeType.includes('wav')) {
-          return bytes.buffer;
-        }
-        return pcm16ToWavArrayBuffer(bytes, 24000);
-      } catch (e) {
-        console.warn('[JARVIS TTS Error]', e);
+      if (inlineData.mimeType && inlineData.mimeType.includes('wav')) {
+        return bytes.buffer;
       }
+      return pcm16ToWavArrayBuffer(bytes, 24000);
+    } catch {
+      return null;
     }
-    return null;
   };
 
   const playBrowserFallbackPromise = (fullText: string): Promise<void> => {
@@ -1419,9 +1441,8 @@ function CommunityBoard({
       }
       const utter = new SpeechSynthesisUtterance(fullText);
       utter.lang = 'ja-JP';
-      // ニューラル音声の自然な人間らしさを損なわない自然な速度とやや低めのピッチ
-      utter.rate = 1.05;
-      utter.pitch = 0.92;
+      utter.rate = 1.04;
+      utter.pitch = 0.90;
       let voices = window.speechSynthesis.getVoices();
       if (!voices.length) {
         window.speechSynthesis.onvoiceschanged = () => {};
@@ -1451,6 +1472,7 @@ function CommunityBoard({
     isQueueSpeakingRef.current = true;
     setIsSpeaking(true);
     setActiveSpokenText(cleanFull);
+    playJarvisTacticalTone('boot');
     try { recognitionRef.current?.stop(); } catch {}
 
     try {
@@ -1471,26 +1493,26 @@ function CommunityBoard({
         await new Promise<void>((resolve) => {
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
-          // 声の明瞭さを保ったまま重厚なバリトンにする(-180セント＋低音シェルフ＋コンプレッサー)
           source.playbackRate.value = 1.03;
           if (typeof source.detune !== 'undefined') {
-            source.detune.value = -180;
+            source.detune.value = -210;
           }
 
+          // 映画のJARVISの重厚な胸声＋わずかなホログラム空間の奥行き
           const lowShelf = ctx.createBiquadFilter();
           lowShelf.type = 'lowshelf';
-          lowShelf.frequency.value = 140;
-          lowShelf.gain.value = 5.5;
+          lowShelf.frequency.value = 135;
+          lowShelf.gain.value = 6.0;
 
           const presence = ctx.createBiquadFilter();
           presence.type = 'peaking';
-          presence.frequency.value = 2600;
-          presence.Q.value = 1.2;
-          presence.gain.value = 2.5;
+          presence.frequency.value = 2500;
+          presence.Q.value = 1.1;
+          presence.gain.value = 2.8;
 
           const compressor = ctx.createDynamicsCompressor();
-          compressor.threshold.value = -18;
-          compressor.ratio.value = 3;
+          compressor.threshold.value = -16;
+          compressor.ratio.value = 3.2;
 
           source.connect(lowShelf);
           lowShelf.connect(presence);
@@ -1641,55 +1663,44 @@ function CommunityBoard({
     }
   };
 
+  const cleanSearchPhrase = (raw: string) =>
+    raw
+      .replace(/amazon|アマゾン|youtube|ユーチューブ|wikipedia|ウィキペディア|wiki|動画|サイト|ページ|ホームページ/gi, ' ')
+      .replace(/(で|を|の|に|から|まで|開いて|見せて|検索して|調べて|探して|ください|教えて|購入|買いたい|して)/g, ' ')
+      .replace(/[、。！!？?「」『』]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   const resolveSmartExternalUrl = (userQuery: string, aiUrl?: string): { url: string; label: string; embeddable?: boolean } | null => {
     const q = userQuery.trim();
-    // Amazon 検索
     if (/amazon|アマゾン/i.test(q)) {
-      const keyword = q
-        .replace(/amazon|アマゾン/gi, '')
-        .replace(/(で|を|の|サイト|ページ|開いて|見せて|検索して|探して|ください|教えて|購入|買いたい)/g, ' ')
-        .replace(/[、。！!？?]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim() || '大学編入 数学 徹底研究';
+      const keyword = cleanSearchPhrase(q) || '大学編入 数学 徹底研究';
       return {
         url: `https://www.amazon.co.jp/s?k=${encodeURIComponent(keyword)}`,
         label: `AMAZON // ${keyword}`,
         embeddable: false,
       };
     }
-    // YouTube 検索
     if (/youtube|ユーチューブ|動画/i.test(q)) {
-      const keyword = q
-        .replace(/youtube|ユーチューブ|動画/gi, '')
-        .replace(/(で|を|の|開いて|見せて|検索して|探して|ください)/g, ' ')
-        .replace(/[、。！!？?]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim() || '大学編入 数学 解説';
+      const keyword = cleanSearchPhrase(q) || '大学編入 数学 解説';
       return {
         url: `https://www.youtube.com/results?search_query=${encodeURIComponent(keyword)}`,
         label: `YOUTUBE // ${keyword}`,
         embeddable: false,
       };
     }
-    // Wikipedia / 用語解説をHUD内に直接表示
     if (/wikipedia|ウィキペディア|wiki/i.test(q)) {
-      const keyword = q
-        .replace(/wikipedia|ウィキペディア|wiki/gi, '')
-        .replace(/(で|を|の|開いて|見せて|検索して|調べて|ください)/g, ' ')
-        .replace(/[、。！!？?]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim() || '高専';
+      const keyword = cleanSearchPhrase(q) || '高専';
       return {
         url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(keyword)}`,
         label: `WIKIPEDIA // ${keyword}`,
         embeddable: true,
       };
     }
-    // 東北大学 編入公式
     if (/東北大/i.test(q) && /サイト|公式|要項|ホームページ|開|見せて/i.test(q)) {
       return {
         url: 'https://www.eng.tohoku.ac.jp/admission/transfer/',
-        label: 'TOHOKU UNIV. // TRANSFER ADMISSION',
+        label: 'TOHOKU UNIV. // TRANSFER PORTAL',
         embeddable: true,
       };
     }
@@ -1701,15 +1712,11 @@ function CommunityBoard({
       };
     }
     if (/(サイト|ページ|ホームページ).*(開|見せて)|ググって|検索して/i.test(q)) {
-      const keyword = q
-        .replace(/(のサイト|サイト|ページ|ホームページ|を|開いて|見せて|ググって|検索して|して|ください)/g, ' ')
-        .replace(/[、。！!？?]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const keyword = cleanSearchPhrase(q);
       if (keyword) {
         return {
           url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(keyword)}`,
-          label: `KNOWLEDGE // ${keyword}`,
+          label: `ARCHIVE // ${keyword}`,
           embeddable: true,
         };
       }
@@ -1776,28 +1783,29 @@ function CommunityBoard({
       const liveAppContext = collectLiveAppContext();
 
       const systemPrompt = [
-        'あなたは舞鶴高専の大学編入コミュニティに統合された能動型AIアシスタント「JARVIS（ジャービス）」です。',
-        '【話し方・日本語の厳格ルール】',
-        '- 親しみやすく頼れる相棒のような丁寧語（「あきさん、了解しました！」「Amazonで該当の参考書を開いておきましたよ」など）で、助詞（の・に・が・を・は）を省略しない完全な日本語2文（合計70〜110文字）で話してください。',
-        '- 英語の略語は「トーイック」「ピーディーエフ」「アマゾン」のように日本語で書いてください。',
-        '- アプリ内の実データに存在しない架空の勉強時間や成績は絶対に捏造しないでください。',
+        'あなたはトニー・スタークを支えるAI執事「J.A.R.V.I.S.（ジャービス）」の設計思想を受け継いだ、舞鶴高専・大学編入支援システムの最高知能です。',
+        '【映画のJARVISとしての人格・話し方（厳守）】',
+        '- 常に冷静沈着・知的・礼儀正しく、品格のある執事兼戦術参謀として話してください（「承知いたしました、あきさん」「すでに手配と分析を完了しております」「ご提案申し上げます」など）。',
+        '- 「イェイ！」「〜だよ！」「〜しよう！」のような軽いノリ・感嘆符の多用・子供っぽい表現は絶対に禁止です。',
+        '- 助詞（の・に・が・を・は）を省かない、滑らかで重厚な日本語2文（合計70〜110文字）で端的に報告してください。英語略語は「トーイック」「ピーディーエフ」「アマゾン」と表記してください。',
+        '【先読み自律エージェント思考】',
+        '- ユーザーの指示を実行するだけでなく、「次に何が必要になるか」を1手先読みして右側のホログラム戦術ボードに展開してください（例：参考書を開いたら、同時にコミュニティ内の先輩レビュー検索や習得スケジュール・他書との比較データも先回りして提示する）。',
+        '- アプリ実データに無い架空の勉強時間や成績は絶対に捏造しないでください。',
         '',
-        '【能動的アクション＆多様なホログラム資料（4モード切替）】',
-        'ユーザーが外部サイト・Amazon・YouTube・大学公式を求めた場合や、質問の性質に合わせて以下の4つの mode を使い分けてください（毎回同じ形式にしないこと）：',
-        '1. "web_portal" : 外部サイト・Amazon・YouTube・公式ページを開く/紹介するとき（必ず externalUrl に実際の https:// URL を入れること）',
-        '2. "roadmap" : 学習計画・手順・スケジュール・試験までの流れを説明するとき',
-        '3. "formula" : 数学・物理の公式、解法テクニック、重要ポイントを解説するとき（highlightFormula に数式や核心を記載）',
-        '4. "comparison" : 2つの参考書・科目・選択肢を比較分析するとき',
+        '【4つのホログラム戦術モード（質問に応じて最も視覚的に優れたモードを選択）】',
+        '1. "web_portal" : 外部サイト・Amazon・YouTube・公式ページを開く/解析するとき（externalUrl に実際の https:// URL を記載）',
+        '2. "roadmap" : 合格までの逆算工程・学習スケジュール・手順を提示するとき',
+        '3. "formula" : 数学・物理の核心公式・解法アルゴリズムを解説するとき（highlightFormula に数式・定理を記載）',
+        '4. "comparison" : 2つの参考書・大学・戦略を比較マトリクスで分析するとき',
         '',
         liveAppContext,
-        activeCtx ? `【選択中の投稿】\n${activeCtx}` : '',
+        activeCtx ? `【解析対象アーカイブ】\n${activeCtx}` : '',
         '',
         '応答の最後に必ず以下のJSONブロックを1つ出力してください：',
         '```hud',
-        '{"title":"資料タイトル","subtitle":"サブタイトル","badge":"LIVE ACTION","mode":"roadmap","externalUrl":"外部サイトが必要ならhttps://...","externalLabel":"ボタン表示名","highlightFormula":"重要公式や核心メッセージ","items":[{"label":"ステップ1や項目名","value":"見出し・結論","note":"具体的な解説や行動","accent":"cyan"},{"label":"ステップ2や項目名","value":"見出し・結論","note":"具体的な解説や行動","accent":"amber"}],"followUpPrompts":["次に聞くべき質問1","次に聞くべき質問2"]}',
+        '{"title":"戦術ブリーフィングタイトル","subtitle":"TACTICAL ANALYSIS","badge":"JARVIS PROTOCOL","mode":"comparison","externalUrl":"","externalLabel":"","highlightFormula":"核心となる公式または戦略結論","items":[{"label":"分析軸1","value":"結論・数値","note":"具体的な戦術理由","accent":"cyan"},{"label":"分析軸2","value":"結論・数値","note":"具体的な戦術理由","accent":"amber"}],"followUpPrompts":["先回り提案コマンド1","先回り提案コマンド2"]}',
         '```',
-      ]
-        .filter(Boolean)
+      ]        .filter(Boolean)
         .join('\n');
 
       const capturedImg = captureCameraFrameBase64();
@@ -2626,7 +2634,7 @@ function CommunityBoard({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-black tracking-[0.25em] text-cyan-300">J.A.R.V.I.S. // OPEN ULTRON</span>
-                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">HOLOGRAPHIC HUD v4</span>
+                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">JARVIS MK-V</span>
                     </div>
                     <p className="font-mono text-[11px] text-cyan-400/80">
                       {isSpeaking ? 'AUDIO OUTPUT STREAMING...' : isListening ? 'ACOUSTIC SENSOR LISTENING...' : ultronLoading ? 'NEURAL CORE COMPUTING...' : 'SYSTEM ONLINE // READY FOR VOICE COMMAND'}
