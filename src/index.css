@@ -83,3 +83,21 @@ select {
 .dark-theme .border-slate-200 {
   border-color: #475569 !important;
 }
+
+@keyframes jarvis-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes jarvis-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes jarvis-scanline {
+  0% { top: 8%; opacity: 0.2; }
+  50% { top: 88%; opacity: 0.9; }
+  100% { top: 8%; opacity: 0.2; }
+}
+.animate-jarvis-slow { animation: jarvis-spin-slow 18s linear infinite; }
+.animate-jarvis-rev { animation: jarvis-spin-reverse 11s linear infinite; }
+.animate-jarvis-fast { animation: jarvis-spin-slow 4s linear infinite; }
+.animate-jarvis-scan { animation: jarvis-scanline 2.8s ease-in-out infinite; }
