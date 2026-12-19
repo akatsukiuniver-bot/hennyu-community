@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon, Bot } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon, Bot, MicOff, VolumeX, Radio } from 'lucide-react';
 import {
   COMMUNITY_CATEGORIES,
   PDF_MAX_BYTES,
@@ -1158,6 +1158,141 @@ function CommunityBoard({
   });
   const [onlyWithPdf, setOnlyWithPdf] = useState(false);
   const [ultronOpen, setUltronOpen] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const recognitionRef = useRef<any>(null);
+  const voiceModeRef = useRef(false);
+
+  useEffect(() => {
+    voiceModeRef.current = voiceMode;
+    if (!voiceMode) {
+      try { recognitionRef.current?.stop(); } catch {}
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      setIsListening(false);
+      setIsSpeaking(false);
+      setLiveTranscript('');
+    }
+  }, [voiceMode]);
+
+  const speakJarvis = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || voiceMuted) {
+      if (voiceModeRef.current) startJarvisListening();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const cleanText = text
+      .replace(/[*#>`]/g, '')
+      .replace(/\n+/g, '。')
+      .slice(0, 450);
+    const utter = new SpeechSynthesisUtterance(cleanText);
+    utter.lang = 'ja-JP';
+    utter.rate = 1.08;
+    utter.pitch = 0.88;
+    const voices = window.speechSynthesis.getVoices();
+    const jpVoice = voices.find((v) => v.lang.includes('ja') && (v.name.includes('Ichiro') || v.name.includes('Keita') || v.name.includes('Male')))
+      || voices.find((v) => v.lang.includes('ja'));
+    if (jpVoice) utter.voice = jpVoice;
+
+    utter.onstart = () => {
+      setIsSpeaking(true);
+      try { recognitionRef.current?.stop(); } catch {}
+    };
+    utter.onend = () => {
+      setIsSpeaking(false);
+      if (voiceModeRef.current) {
+        setTimeout(() => startJarvisListening(), 250);
+      }
+    };
+    utter.onerror = () => {
+      setIsSpeaking(false);
+      if (voiceModeRef.current) startJarvisListening();
+    };
+    window.speechSynthesis.speak(utter);
+  };
+
+  const executeVoiceCommand = (spoken: string): string | null => {
+    const t = spoken.trim();
+    if (t.includes('PDF') || t.includes('ピーディーエフ') || t.includes('過去問だけ')) {
+      setOnlyWithPdf(true);
+      return '了解しました。PDF資料が添付された投稿のみに絞り込みました。';
+    }
+    if (t.includes('絞り込み解除') || t.includes('すべて表示') || t.includes('リセット')) {
+      setOnlyWithPdf(false);
+      setSearchQuery('');
+      return 'フィルタを解除し、すべての投稿を表示しました。';
+    }
+    const searchMatch = t.match(/(.+?)(?:を|の)?(?:検索|探して|調べて)/);
+    if (searchMatch && searchMatch[1]) {
+      const kw = searchMatch[1].replace(/^(えーと|あの|じゃあ)/, '').trim();
+      if (kw.length >= 2 && kw.length <= 20) {
+        setSearchQuery(kw);
+        return `「${kw}」でコミュニティ内の投稿を検索しました。`;
+      }
+    }
+    return null;
+  };
+
+  const startJarvisListening = () => {
+    if (typeof window === 'undefined') return;
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setUltronMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: 'お使いのブラウザは音声認識に未対応です。Chrome または Edge でご利用ください。' },
+      ]);
+      return;
+    }
+    try { recognitionRef.current?.stop(); } catch {}
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+    const rec = new SpeechRec();
+    rec.lang = 'ja-JP';
+    rec.interimResults = true;
+    rec.continuous = false;
+
+    rec.onstart = () => {
+      setIsListening(true);
+      setLiveTranscript('');
+    };
+    rec.onresult = (event: any) => {
+      let interim = '';
+      let finalStr = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalStr += transcript;
+        else interim += transcript;
+      }
+      setLiveTranscript(finalStr || interim);
+      if (finalStr.trim()) {
+        setIsListening(false);
+        setLiveTranscript('');
+        const localActionReply = executeVoiceCommand(finalStr);
+        if (localActionReply) {
+          setUltronMessages((prev) => [
+            ...prev,
+            { role: 'user', content: `🎙️ ${finalStr.trim()}` },
+            { role: 'assistant', content: localActionReply },
+          ]);
+          speakJarvis(localActionReply);
+        } else {
+          askUltron(finalStr.trim(), undefined, true);
+        }
+      }
+    };
+    rec.onerror = () => {
+      setIsListening(false);
+    };
+    rec.onend = () => {
+      setIsListening(false);
+    };
+    recognitionRef.current = rec;
+    rec.start();
+  };
   const [ultronInput, setUltronInput] = useState('');
   const [ultronLoading, setUltronLoading] = useState(false);
   const [ultronContext, setUltronContext] = useState<string>('');
@@ -1168,7 +1303,7 @@ function CommunityBoard({
     },
   ]);
 
-  const askUltron = async (promptText?: string, contextText?: string) => {
+  const askUltron = async (promptText?: string, contextText?: string, speakReply = false) => {
     const q = (promptText ?? ultronInput).trim();
     if (!q || ultronLoading) return;
     const activeCtx = contextText !== undefined ? contextText : ultronContext;
@@ -1192,10 +1327,12 @@ function CommunityBoard({
         }),
       });
       const data = await res.json();
+      const replyText = data.reply || data.error || '応答エラーが発生しました。';
       setUltronMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: data.reply || data.error || '応答エラーが発生しました。' },
+        { role: 'assistant', content: replyText },
       ]);
+      if (speakReply || voiceModeRef.current) speakJarvis(replyText);
     } catch {
       setUltronMessages((prev) => [
         ...prev,
@@ -1889,22 +2026,129 @@ function CommunityBoard({
                 </div>
                 <div>
                   <p className="text-sm font-bold tracking-wide">OPEN ULTRON</p>
-                  <p className="text-[11px] text-cyan-200/80">高専編入パーソナルAIエージェント</p>
+                  <p className="text-[11px] text-cyan-200/80">
+                    {isListening ? '● 音声を聴取中...' : isSpeaking ? '● 音声応答中...' : voiceMode ? '● 音声対話スタンバイ' : '高専編入パーソナルAIエージェント'}
+                  </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setUltronOpen(false)}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !voiceMode;
+                    setVoiceMode(next);
+                    if (next) startJarvisListening();
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                    voiceMode
+                      ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/40'
+                      : 'bg-white/10 text-cyan-200 hover:bg-white/20'
+                  }`}
+                  title="音声対話モード切替"
+                >
+                  <Radio size={14} className={voiceMode ? 'animate-pulse' : ''} />
+                  <span>{voiceMode ? '対話ON' : '音声対話'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!voiceMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                      window.speechSynthesis.cancel();
+                    }
+                    setVoiceMuted(!voiceMuted);
+                  }}
+                  className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+                  title={voiceMuted ? '音声ミュート解除' : '音声ミュート'}
+                >
+                  {voiceMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoiceMode(false);
+                    setUltronOpen(false);
+                  }}
                 className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
                 <X size={18} />
-              </button>
+                </button>
+              </div>
             </div>
 
             {ultronContext && (
               <div className={`flex items-center justify-between border-b px-3.5 py-2 text-xs ${isDark ? 'border-slate-800 bg-slate-800/70 text-cyan-300' : 'border-slate-200 bg-cyan-50 text-cyan-800'}`}>
                 <span className="truncate">参照中: {ultronContext.split('\n')[0]}</span>
                 <button type="button" onClick={() => setUltronContext('')} className="ml-2 shrink-0 underline">解除</button>
+              </div>
+            )}
+
+            {voiceMode && (
+              <div className="flex flex-col items-center justify-center border-b border-cyan-500/20 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950/90 px-4 py-5 text-center text-white">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isListening) {
+                      try { recognitionRef.current?.stop(); } catch {}
+                    } else {
+                      startJarvisListening();
+                    }
+                  }}
+                  className="group relative flex h-24 w-24 items-center justify-center rounded-full focus:outline-none"
+                >
+                  <span
+                    className={`absolute inset-0 rounded-full border-2 border-cyan-400/50 transition-all duration-500 ${
+                      isListening
+                        ? 'scale-125 animate-ping border-rose-400/70'
+                        : isSpeaking
+                          ? 'scale-110 animate-pulse border-cyan-300'
+                          : 'scale-100 group-hover:scale-105'
+                    }`}
+                  />
+                  <span
+                    className={`absolute inset-2 rounded-full border border-indigo-400/60 ${
+                      isSpeaking ? 'animate-spin' : ''
+                    }`}
+                    style={{ animationDuration: '6s' }}
+                  />
+                  <span
+                    className={`relative flex h-16 w-16 items-center justify-center rounded-full shadow-inner transition ${
+                      isListening
+                        ? 'bg-rose-500/30 text-rose-200 ring-2 ring-rose-400'
+                        : isSpeaking
+                          ? 'bg-cyan-400/30 text-cyan-100 ring-2 ring-cyan-300'
+                          : 'bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/50'
+                    }`}
+                  >
+                    {isListening ? <Mic size={26} className="animate-pulse" /> : <Bot size={26} />}
+                  </span>
+                </button>
+                <p className="mt-3 text-xs font-bold tracking-widest text-cyan-300 uppercase">
+                  {isListening ? 'LISTENING — 話しかけてください' : isSpeaking ? 'JARVIS SPEAKING...' : 'TAP CORE TO SPEAK'}
+                </p>
+                {liveTranscript && (
+                  <p className="mt-1.5 max-w-xs rounded-lg bg-white/10 px-3 py-1 text-xs text-cyan-100">
+                    「{liveTranscript}」
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => askUltron('志望校の模擬面接を1問ずつ口頭試問形式で始めてください。最初の質問をお願いします。', undefined, true)}
+                    className="rounded-full bg-cyan-500/20 px-3 py-1 text-[11px] font-semibold text-cyan-200 ring-1 ring-cyan-400/40 hover:bg-cyan-500/30"
+                  >
+                    🎤 口頭試問・模擬面接を開始
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const reply = executeVoiceCommand('PDFだけ見せて')!;
+                      speakJarvis(reply);
+                    }}
+                    className="rounded-full bg-white/10 px-3 py-1 text-[11px] text-slate-200 hover:bg-white/20"
+                  >
+                    📄 「PDFだけ見せて」を試す
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1968,6 +2212,23 @@ function CommunityBoard({
                     isDark ? 'border-slate-700 bg-slate-800 text-slate-100' : 'border-slate-300 bg-white text-slate-900'
                   }`}
                 />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoiceMode(true);
+                    startJarvisListening();
+                  }}
+                  className={`inline-flex items-center justify-center rounded-xl px-3 py-2 transition ${
+                    isListening
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : isDark
+                        ? 'bg-slate-800 text-cyan-300 ring-1 ring-slate-700 hover:bg-slate-700'
+                        : 'bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200 hover:bg-cyan-100'
+                  }`}
+                  title="音声で話す"
+                >
+                  {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+                </button>
                 <button
                   type="submit"
                   disabled={ultronLoading || !ultronInput.trim()}
