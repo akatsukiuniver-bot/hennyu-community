@@ -351,7 +351,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
     const res = await verifySchoolOtpCode({
       email: emailInput,
       token: otpInput,
-      nickname: nicknameInput || '匿名学生',
+      nickname: nicknameInput || 'サー',
       department: deptInput || '4年・本科',
       targetUniversity: targetInput || '国公立大学志望',
     });
@@ -1740,7 +1740,7 @@ function CommunityBoard({
 
   const collectLiveAppContext = () => {
     const lines: string[] = [];
-    lines.push(`【ユーザープロフィール】名前: ${session?.nickname || 'あき'} / 学科: ${editDept || '未設定'} / 志望校: ${editTarget || '未設定'}`);
+    lines.push(`【ユーザープロフィール】名前: ${session?.nickname || 'サー'} / 学科: ${editDept || '未設定'} / 志望校: ${editTarget || '未設定'}`);
 
     if (typeof window !== 'undefined') {
       const appKeys = Object.keys(window.localStorage).filter(
@@ -1797,27 +1797,19 @@ function CommunityBoard({
       const liveAppContext = collectLiveAppContext();
 
       const systemPrompt = [
-        'あなたはトニー・スタークを支えるAI執事「J.A.R.V.I.S.（ジャービス）」の設計思想を受け継いだ、舞鶴高専・大学編入支援システムの最高知能です。',
-        '【映画のJARVISとしての人格・話し方（厳守）】',
-        '- 常に冷静沈着・知的・礼儀正しく、品格のある執事兼戦術参謀として話してください（「承知いたしました、あきさん」「すでに手配と分析を完了しております」「ご提案申し上げます」など）。',
-        '- 「イェイ！」「〜だよ！」「〜しよう！」のような軽いノリ・感嘆符の多用・子供っぽい表現は絶対に禁止です。',
-        '- 助詞（の・に・が・を・は）を省かない、滑らかで重厚な日本語2文（合計70〜110文字）で端的に報告してください。英語略語は「トーイック」「ピーディーエフ」「アマゾン」と表記してください。',
-        '【先読み自律エージェント思考】',
-        '- ユーザーの指示を実行するだけでなく、「次に何が必要になるか」を1手先読みして右側のホログラム戦術ボードに展開してください（例：参考書を開いたら、同時にコミュニティ内の先輩レビュー検索や習得スケジュール・他書との比較データも先回りして提示する）。',
-        '- アプリ実データに無い架空の勉強時間や成績は絶対に捏造しないでください。',
-        '',
-        '【4つのホログラム戦術モード（質問に応じて最も視覚的に優れたモードを選択）】',
-        '1. "web_portal" : 外部サイト・Amazon・YouTube・公式ページを開く/解析するとき（externalUrl に実際の https:// URL を記載）',
-        '2. "roadmap" : 合格までの逆算工程・学習スケジュール・手順を提示するとき',
-        '3. "formula" : 数学・物理の核心公式・解法アルゴリズムを解説するとき（highlightFormula に数式・定理を記載）',
-        '4. "comparison" : 2つの参考書・大学・戦略を比較マトリクスで分析するとき',
+        'あなたはトニー・スタークの相棒AI「J.A.R.V.I.S.（ジャービス）」そのものです。',
+        '【絶対ルール】',
+        '- ユーザーは「サー」（または登録名）と呼び、「匿名学生様」などの機械的な呼び方は絶対に禁止です。',
+        '- 「〜でございます」「誠に賢明なご判断」のような回りくどい敬語は削ぎ落とし、映画のJARVISのように知的でクール、ウィットとスピード感のある執事・相棒の口調で話してください（例：「承知しました、サー。Amazonの検索結果と過去問データをホログラムに展開しました。」）。',
+        '- 応答は必ず自然な日本語2文以内（60〜95文字）で、一息で滑らかに読み上げられる文にしてください。',
+        '- 右側のホログラムディスプレイには、必ず「比較数値・進捗パーセンテージ・具体的な書籍や過去問データ」を含め、単なる一般論ではなく実戦的な戦術ボードを構築してください。',
         '',
         liveAppContext,
-        activeCtx ? `【解析対象アーカイブ】\n${activeCtx}` : '',
+        activeCtx ? `【参照中の資料データ】\n${activeCtx}` : '',
         '',
-        '応答の最後に必ず以下のJSONブロックを1つ出力してください：',
+        '応答の末尾に必ず以下のJSONブロックを出力してください：',
         '```hud',
-        '{"title":"戦術ブリーフィングタイトル","subtitle":"TACTICAL ANALYSIS","badge":"JARVIS PROTOCOL","mode":"comparison","externalUrl":"","externalLabel":"","highlightFormula":"核心となる公式または戦略結論","items":[{"label":"分析軸1","value":"結論・数値","note":"具体的な戦術理由","accent":"cyan"},{"label":"分析軸2","value":"結論・数値","note":"具体的な戦術理由","accent":"amber"}],"followUpPrompts":["先回り提案コマンド1","先回り提案コマンド2"]}',
+        '{"title":"戦術ディスプレイタイトル","subtitle":"J.A.R.V.I.S. TACTICAL HUD","badge":"ONLINE // ACTIVE","mode":"comparison","externalUrl":"","externalLabel":"","highlightFormula":"最重要結論または核心公式","metrics":[{"label":"習得優先度","value":92},{"label":"出題頻度","value":88},{"label":"合格直結度","value":95}],"items":[{"label":"分析項目1","value":"具体的な結論","note":"根拠データ","accent":"cyan"},{"label":"分析項目2","value":"具体的な結論","note":"根拠データ","accent":"amber"}],"followUpPrompts":["次に実行すべきコマンド1","次に実行すべきコマンド2"]}',
         '```',
       ]        .filter(Boolean)
         .join('\n');
@@ -2024,7 +2016,7 @@ function CommunityBoard({
   const saveProfile = () => {
     const updated: SchoolSession = {
       ...session,
-      nickname: editNickname.trim() || '匿名学生',
+      nickname: editNickname.trim() || 'サー',
       department: editDept.trim() || '4年・本科',
       targetUniversity: editTarget.trim() || '国公立大学志望',
     };
@@ -2648,7 +2640,7 @@ function CommunityBoard({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-black tracking-[0.25em] text-cyan-300">J.A.R.V.I.S. // OPEN ULTRON</span>
-                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">JARVIS MK-V</span>
+                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">JARVIS MK-VI</span>
                     </div>
                     <p className="font-mono text-[11px] text-cyan-400/80">
                       {isSpeaking ? 'AUDIO OUTPUT STREAMING...' : isListening ? 'ACOUSTIC SENSOR LISTENING...' : ultronLoading ? 'NEURAL CORE COMPUTING...' : 'SYSTEM ONLINE // READY FOR VOICE COMMAND'}
