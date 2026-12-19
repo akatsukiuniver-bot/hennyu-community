@@ -1663,10 +1663,24 @@ function CommunityBoard({
     }
   };
 
+  const normalizeVoiceMisrecognitions = (raw: string): string => {
+    return raw
+      .replace(/^(ジャービス|jarvis|よし|えっと|あの|ねえ|おい)[、,。\s]*/gi, '')
+      .replace(/(収入数が|収入数学|変入数学|編入数が)/g, '編入数学')
+      .replace(/(編入物理が|変入物理)/g, '編入物理')
+      .replace(/(徹底研究|てっていけんきゅう)/g, '徹底研究')
+      .replace(/(過去問|かこもん)/g, '過去問')
+      .replace(/(東北大|とうほくだい)/g, '東北大学')
+      .replace(/(筑波大|つくばだい)/g, '筑波大学')
+      .replace(/(電通大|でんつうだい)/g, '電気通信大学')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
   const cleanSearchPhrase = (raw: string) =>
-    raw
+    normalizeVoiceMisrecognitions(raw)
       .replace(/amazon|アマゾン|youtube|ユーチューブ|wikipedia|ウィキペディア|wiki|動画|サイト|ページ|ホームページ/gi, ' ')
-      .replace(/(で|を|の|に|から|まで|開いて|見せて|検索して|調べて|探して|ください|教えて|購入|買いたい|して)/g, ' ')
+      .replace(/(で|を|の|に|から|まで|開いて|見せて|みて|見て|検索して|調べて|探して|ください|教えて|やって|出して|購入|買いたい|して)/g, ' ')
       .replace(/[、。！!？?「」『』]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
