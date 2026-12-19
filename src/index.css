@@ -37,3 +37,49 @@ select {
 ::selection {
   background: #99f6e4;
 }
+
+/* DARK_THEME_POLISH */
+.dark-theme input,
+.dark-theme textarea,
+.dark-theme select {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+.dark-theme input::placeholder,
+.dark-theme textarea::placeholder {
+  color: #94a3b8 !important;
+}
+.dark-theme .bg-white,
+.dark-theme .bg-slate-50,
+.dark-theme .bg-slate-50\/70,
+.dark-theme .bg-slate-100 {
+  background-color: #1e293b !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+.dark-theme .bg-indigo-50 {
+  background-color: rgba(49, 46, 129, 0.55) !important;
+  color: #a5b4fc !important;
+}
+.dark-theme .text-slate-500,
+.dark-theme .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+.dark-theme .text-slate-700,
+.dark-theme .text-slate-800,
+.dark-theme .text-slate-900 {
+  color: #f1f5f9 !important;
+}
+.dark-theme .text-indigo-700 {
+  color: #93c5fd !important;
+}
+.dark-theme .ring-slate-200,
+.dark-theme .ring-slate-100,
+.dark-theme .ring-indigo-100 {
+  --tw-ring-color: #334155 !important;
+}
+.dark-theme .border-slate-300,
+.dark-theme .border-slate-200 {
+  border-color: #475569 !important;
+}

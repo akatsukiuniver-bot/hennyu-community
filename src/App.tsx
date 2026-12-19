@@ -1157,10 +1157,11 @@ function CommunityBoard({
     return n;
   });
   const [onlyWithPdf, setOnlyWithPdf] = useState(false);
+
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'saved' | 'mine' | CommunityCategory>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'popular'>('newest');
   const [searchQuery, setSearchQuery] = useState('');
-  const [composerOpen, setComposerOpen] = useState(true);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [editNickname, setEditNickname] = useState(session.nickname);
   const [editDept, setEditDept] = useState(session.department);
@@ -1354,7 +1355,7 @@ function CommunityBoard({
   return (
     <div
       style={{ fontFamily: FONT_FAMILY }}
-      className={isDark ? 'min-h-screen bg-slate-950 text-slate-100 transition-colors duration-300' : `min-h-screen bg-gradient-to-b from-slate-200/70 via-slate-50 to-slate-50 transition-colors duration-300 ${baseTextClass}`}
+      className={isDark ? 'dark-theme min-h-screen bg-slate-950 text-slate-100 transition-colors duration-300' : `min-h-screen bg-gradient-to-b from-slate-200/70 via-slate-50 to-slate-50 transition-colors duration-300 ${baseTextClass}`}
     >
       <header className="sticky top-0 z-20 border-b border-white/10 bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white shadow-lg shadow-slate-950/20 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 lg:px-6">
