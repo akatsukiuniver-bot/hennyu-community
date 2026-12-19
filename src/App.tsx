@@ -1198,6 +1198,16 @@ function CommunityBoard({
   const [hudFullscreen, setHudFullscreen] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [scanResultLabel, setScanResultLabel] = useState('OPTICAL SENSOR STANDBY');
+  const [hudVisual, setHudVisual] = useState<{
+    title: string;
+    subtitle?: string;
+    type: 'schedule' | 'formula' | 'archive' | 'metrics';
+    items: Array<{ label: string; value: string; accent?: string }>;
+    highlightFormula?: string;
+    matchedPosts?: Array<{ id: string; title: string; category: string; pdf?: string }>;
+  } | null>(null);
+  const speechQueueRef = useRef<string[]>([]);
+  const isQueueSpeakingRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -1280,139 +1290,83 @@ function CommunityBoard({
     }
   }, [voiceMode]);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const cachedModelRef = useRef<string>('gemini-2.5-flash');
 
   const stopAllJarvisAudio = () => {
-    if (audioRef.current) {
-      try {
-        audioRef.current.pause();
-        audioRef.current.src = '';
-      } catch {}
-      audioRef.current = null;
-    }
+    speechQueueRef.current = [];
+    isQueueSpeakingRef.current = false;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setIsSpeaking(false);
   };
 
-  const speakWithBrowserFallback = (cleanText: string) => {
+  const pumpSpeechQueue = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || voiceMuted) {
+      speechQueueRef.current = [];
+      isQueueSpeakingRef.current = false;
+      setIsSpeaking(false);
       if (voiceModeRef.current) startJarvisListening();
       return;
     }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(cleanText);
-    utter.lang = 'ja-JP';
-    utter.rate = 1.18;
-    utter.pitch = 0.95;
-    const voices = window.speechSynthesis.getVoices();
-    const naturalVoice =
-      voices.find((v) => v.lang.includes('ja') && (v.name.includes('Google') || v.name.includes('Nanami') || v.name.includes('Keita'))) ||
-      voices.find((v) => v.lang.includes('ja'));
-    if (naturalVoice) utter.voice = naturalVoice;
-
-    utter.onstart = () => {
-      setIsSpeaking(true);
-      try { recognitionRef.current?.stop(); } catch {}
-    };
-    utter.onend = () => {
+    if (isQueueSpeakingRef.current) return;
+    const nextChunk = speechQueueRef.current.shift();
+    if (!nextChunk) {
       setIsSpeaking(false);
       if (voiceModeRef.current) {
-        setTimeout(() => startJarvisListening(), 120);
+        setTimeout(() => startJarvisListening(), 80);
       }
+      return;
+    }
+
+    isQueueSpeakingRef.current = true;
+    setIsSpeaking(true);
+    try { recognitionRef.current?.stop(); } catch {}
+
+    const utter = new SpeechSynthesisUtterance(nextChunk);
+    utter.lang = 'ja-JP';
+    utter.rate = 1.24;
+    utter.pitch = 0.94;
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.includes('ja') && (v.name.includes('Keita') || v.name.includes('Ichiro') || v.name.includes('Google'))) ||
+      voices.find((v) => v.lang.includes('ja'));
+    if (preferred) utter.voice = preferred;
+
+    utter.onend = () => {
+      isQueueSpeakingRef.current = false;
+      pumpSpeechQueue();
     };
     utter.onerror = () => {
-      setIsSpeaking(false);
-      if (voiceModeRef.current) startJarvisListening();
+      isQueueSpeakingRef.current = false;
+      pumpSpeechQueue();
     };
     window.speechSynthesis.speak(utter);
   };
 
-  const speakJarvis = async (text: string) => {
+  const enqueueJarvisSentence = (sentence: string) => {
+    const clean = sentence
+      .replace(/[*#>`-・■【】]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return;
+    speechQueueRef.current.push(clean);
+    pumpSpeechQueue();
+  };
+
+  const speakJarvis = (text: string) => {
     if (voiceMuted) {
       if (voiceModeRef.current) startJarvisListening();
       return;
     }
     stopAllJarvisAudio();
-    const cleanText = text
-      .replace(/[*#>`-・■【】]/g, '')
-      .replace(/\n+/g, '。')
-      .replace(/。+/g, '。')
-      .trim()
-      .slice(0, 320);
-
-    if (!cleanText) return;
-
-    const activeKey = (
-      geminiApiKey ||
-      (typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '' : '')
-    ).trim();
-
-    // Gemini ネイティブ音声（人間の抑揚）を試行し、非対応なら即座に高速ブラウザ音声へフォールバック
-    if (activeKey) {
-      try {
-        setIsSpeaking(true);
-        try { recognitionRef.current?.stop(); } catch {}
-        const ttsRes = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': activeKey,
-            },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: `以下のセリフを、知的で落ち着いた執事・相棒AI「JARVIS」として、自然な間と抑揚のある日本語で話してください。前置きは不要です：\n${cleanText}`,
-                    },
-                  ],
-                },
-              ],
-              generationConfig: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: 'Charon',
-                    },
-                  },
-                },
-              },
-            }),
-          }
-        );
-
-        if (ttsRes.ok) {
-          const ttsData = await ttsRes.json();
-          const inlineData = ttsData?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData)?.inlineData;
-          if (inlineData?.data) {
-            const mime = inlineData.mimeType || 'audio/wav';
-            const audio = new Audio(`data:${mime};base64,${inlineData.data}`);
-            audioRef.current = audio;
-            audio.onended = () => {
-              setIsSpeaking(false);
-              audioRef.current = null;
-              if (voiceModeRef.current) {
-                setTimeout(() => startJarvisListening(), 100);
-              }
-            };
-            audio.onerror = () => {
-              setIsSpeaking(false);
-              speakWithBrowserFallback(cleanText);
-            };
-            await audio.play();
-            return;
-          }
-        }
-      } catch {}
+    const sentences = text
+      .split(/(?<=[。！？\n])/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const s of sentences) {
+      enqueueJarvisSentence(s);
     }
-
-    speakWithBrowserFallback(cleanText);
   };
 
   const executeVoiceCommand = (spoken: string): string | null => {
@@ -1548,6 +1502,7 @@ function CommunityBoard({
     setUltronMessages(nextMsgs);
     if (!promptText) setUltronInput('');
     setUltronLoading(true);
+    stopAllJarvisAudio();
 
     const activeKey = (
       geminiApiKey ||
@@ -1555,7 +1510,7 @@ function CommunityBoard({
     ).trim();
 
     if (!activeKey) {
-      const msg = 'AI APIキーが未設定です。上の「キー設定」ボタンから Gemini APIキー（AIza...）を保存してください。';
+      const msg = 'AI APIキーが未設定です。キー設定からGemini APIキーを入力してください。';
       setUltronMessages((prev) => [...prev, { role: 'assistant', content: msg }]);
       if (speakReply || voiceModeRef.current) speakJarvis(msg);
       setUltronLoading(false);
@@ -1567,137 +1522,165 @@ function CommunityBoard({
         typeof posts !== 'undefined' && Array.isArray(posts)
           ? posts
               .slice(0, 15)
-              .map((p: any) => `・[${p.category || '一般'}] ${p.title} (PDF:${p.attachmentPdfName || 'なし'})`)
+              .map((p: any) => `[ID:${p.id}] [${p.category || '一般'}] ${p.title} (PDF:${p.attachmentPdfName || 'なし'})`)
               .join('\n')
           : '';
 
+      const isVoiceOrHud = speakReply || voiceModeRef.current || hudFullscreen;
+
       const systemPrompt = [
-        'あなたは舞鶴工業高等専門学校（高専）の大学編入専門パーソナルAIエージェント「JARVIS（OPEN ULTRON）」です。',
-        '映画のJARVISのように知的で落ち着きがあり、かつ高専編入（1,650件以上の編入体験談データベース・数学/物理/専門/TOEIC/面接）に精通した頼れる相棒として振る舞ってください。',
-        `現在のユーザー情報: 名前=${session?.nickname || '高専生'}, 学科・学年=${editDept || '未設定'}, 志望校=${editTarget || '未設定'}`,
-        `現在の日時: ${new Date().toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' })}`,
-        boardSummary ? `現在の学内コミュニティ掲示板の投稿一覧:\n${boardSummary}` : '',
-        activeCtx ? `ユーザーが現在選択している投稿の詳細:\n${activeCtx}` : '',
+        'あなたは舞鶴高専の大学編入専門AI「JARVIS（OPEN ULTRON）」です。',
+        '映画のJARVISのように知的でテンポよく、短く鋭い日本語で応答してください。',
+        `ユーザー: ${session?.nickname || 'あき'} / 学科: ${editDept || '5S'} / 志望校: ${editTarget || '東北大学'}`,
+        boardSummary ? `掲示板データ:\n${boardSummary}` : '',
+        activeCtx ? `選択中の投稿:\n${activeCtx}` : '',
         '',
-        '【重要：アプリ操作アクション指示】',
-        'ユーザーの依頼に応じて画面を直接操作したい場合は、回答の最後に必ず以下のJSONブロックを1つだけ含めてください（操作不要な場合は含めない）：',
-        '```action',
-        '{"type": "search_posts", "query": "検索キーワード"}',
+        '【最重要：会話テンポとホログラム資料投影ルール】',
+        isVoiceOrHud
+          ? '- 音声会話中です。最初の2〜3文（合計90〜130文字以内）で簡潔かつ自然な話し言葉で答え、箇条書きや記号は使わないでください。'
+          : '- 簡潔かつ核心を突いた日本語で答えてください。',
+        '- ユーザーが予定・勉強計画・過去問・科目対策・公式・資料について質問した場合、必ず応答の最後に以下のホログラム投影JSONブロックを1つ出力し、画面右側に資料を瞬時投影してください：',
+        '```hud',
+        '{"title":"資料タイトル","subtitle":"サブタイトル","type":"schedule","highlightFormula":"必要なら数式や重要ポイント","items":[{"label":"項目1","value":"内容1","accent":"cyan"},{"label":"項目2","value":"内容2","accent":"amber"}]}',
         '```',
-        '利用可能なアクション一覧:',
-        '1. 投稿検索: {"type": "search_posts", "query": "キーワード"}',
-        '2. PDF絞り込み: {"type": "filter_pdf", "enabled": true}',
-        '3. フィルタ解除: {"type": "reset_filter"}',
-        '4. 新規投稿の下書き自動入力: {"type": "draft_post", "title": "投稿タイトル", "body": "本文テキスト"}',
-        '',
-        (speakReply || voiceModeRef.current)
-          ? '【重要：リアルタイム音声会話モード】今は声でテンポよく掛け合いをしています。箇条書き・記号・見出しは一切使わず、親しみと知性のある話し言葉で2〜3文（100〜150文字以内）に凝縮して返答し、最後に自然な問いかけを1つ添えて会話を続けてください。'
-          : '【回答スタイル】簡潔かつ核心を突いた日本語で、見やすく整理して答えること。',
-        '- 模擬面接や口頭試問を求められたら、面接官役として1問ずつ鋭い質問を投げかけ、ユーザーの回答に対して具体的な改善点をフィードバックすること。',
+        '- 掲示板の投稿検索やフィルタ操作が必要な場合は ```action {"type":"search_posts","query":"キーワード"} ``` も併記可。',
       ]
         .filter(Boolean)
         .join('\n');
 
       const capturedImg = captureCameraFrameBase64();
-      if (capturedImg) {
-        setScanResultLabel('ANALYZING VISUAL INPUT...');
-      }
+      if (capturedImg) setScanResultLabel('ANALYZING VISUAL INPUT...');
+
       const contents = nextMsgs.slice(-6).map((m, idx, arr) => {
         const isLastUser = idx === arr.length - 1 && m.role === 'user';
         const parts: any[] = [{ text: m.content.replace(/^🎙️\s*/, '') }];
         if (isLastUser && capturedImg) {
           parts.push({ inlineData: { mimeType: 'image/jpeg', data: capturedImg } });
         }
-        return {
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts,
-        };
+        return { role: m.role === 'assistant' ? 'model' : 'user', parts };
       });
 
-      let models = [cachedModelRef.current, 'gemini-2.5-flash', 'gemini-2.0-flash'];
-      if (cachedModelRef.current === 'gemini-2.5-flash') try {
-        const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-          headers: { 'x-goog-api-key': activeKey },
-        });
-        if (listRes.ok) {
-          const listData = await listRes.json();
-          const valid = (listData.models || [])
-            .filter(
-              (m: any) =>
-                Array.isArray(m.supportedGenerationMethods) &&
-                m.supportedGenerationMethods.includes('generateContent')
-            )
-            .map((m: any) => String(m.name || '').replace(/^models\//, ''))
-            .filter(
-              (n: string) =>
-                n.includes('gemini') &&
-                !n.includes('embedding') &&
-                !n.includes('tts') &&
-                !n.includes('audio') &&
-                !n.includes('image') &&
-                !n.includes('vision') &&
-                !n.includes('live')
-            );
-          const flash = valid.filter((n: string) => n.includes('flash')).reverse();
-          const pro = valid.filter((n: string) => n.includes('pro')).reverse();
-          const combined = [...new Set([...flash, ...pro, ...valid])];
-          if (combined.length > 0) { models = combined.slice(0, 4); cachedModelRef.current = models[0]; }
-        }
-      } catch {}
-
-      let succeeded = false;
-      let lastDetail = '';
-
-      for (const model of models) {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': activeKey,
+      const model = cachedModelRef.current || 'gemini-2.5-flash';
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': activeKey,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: {
+              temperature: 0.6,
+              maxOutputTokens: 700,
             },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents,
-              generationConfig: {
-                temperature: 0.65,
-                maxOutputTokens: 1024,
-              },
-            }),
-          }
-        );
+          }),
+        }
+      );
 
-        if (res.ok) {
-          const data = await res.json();
-          const rawText: string =
-            data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
-          let action: any = null;
-          const actionMatch = rawText.match(/```action\s*([\s\S]*?)```/);
-          if (actionMatch && actionMatch[1]) {
-            try {
-              action = JSON.parse(actionMatch[1].trim());
-            } catch {}
-          }
-          const cleanReply = rawText.replace(/```action[\s\S]*?```/g, '').trim() || '了解しました。';
-          if (capturedImg) setScanResultLabel('VISUAL SCAN COMPLETE');
-          if (action) applyJarvisAction(action);
-          setUltronMessages((prev) => [...prev, { role: 'assistant', content: cleanReply }]);
-          if (speakReply || voiceModeRef.current) speakJarvis(cleanReply);
-          succeeded = true;
-          break;
-        } else {
-          const errJson = await res.json().catch(() => ({}));
-          lastDetail = errJson?.error?.message || `HTTP ${res.status}`;
+      if (!res.ok || !res.body) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson?.error?.message || `HTTP ${res.status}`);
+      }
+
+      setUltronMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let sseBuffer = '';
+      let fullRawText = '';
+      let spokenCursor = 0;
+      const shouldSpeak = speakReply || voiceModeRef.current;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split('\n');
+        sseBuffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const jsonStr = line.slice(6).trim();
+          if (!jsonStr || jsonStr === '[DONE]') continue;
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const delta = parsed?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
+            if (!delta) continue;
+            fullRawText += delta;
+
+            const visiblePart = fullRawText.split('```')[0].trim();
+            setUltronMessages((prev) => {
+              const copy = [...prev];
+              copy[copy.length - 1] = { role: 'assistant', content: visiblePart || '解析中...' };
+              return copy;
+            });
+
+            if (shouldSpeak && visiblePart.length > spokenCursor) {
+              const unspoken = visiblePart.slice(spokenCursor);
+              const match = unspoken.match(/^([^。！？\n]+[。！？\n])/);
+              if (match) {
+                enqueueJarvisSentence(match[1]);
+                spokenCursor += match[1].length;
+              }
+            }
+          } catch {}
         }
       }
 
-      if (!succeeded) {
-        const errMsg = `Gemini API 接続エラー: ${lastDetail || 'モデル応答を取得できませんでした'}`;
-        setUltronMessages((prev) => [...prev, { role: 'assistant', content: errMsg }]);
+      const finalCleanText = fullRawText.replace(/```(hud|action)[\s\S]*?```/g, '').trim() || '了解しました。';
+      setUltronMessages((prev) => {
+        const copy = [...prev];
+        copy[copy.length - 1] = { role: 'assistant', content: finalCleanText };
+        return copy;
+      });
+      if (shouldSpeak && finalCleanText.length > spokenCursor) {
+        enqueueJarvisSentence(finalCleanText.slice(spokenCursor));
       }
+
+      const hudMatch = fullRawText.match(/```hud\s*([\s\S]*?)```/);
+      if (hudMatch && hudMatch[1]) {
+        try {
+          const parsedHud = JSON.parse(hudMatch[1].trim());
+          const keywords = q.replace(/[？?。、！!]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+          const related =
+            typeof posts !== 'undefined' && Array.isArray(posts)
+              ? posts
+                  .filter((p: any) =>
+                    keywords.some((kw) => `${p.title} ${p.category} ${p.body || ''}`.toLowerCase().includes(kw.toLowerCase()))
+                  )
+                  .slice(0, 3)
+                  .map((p: any) => ({
+                    id: String(p.id),
+                    title: p.title,
+                    category: p.category || '体験談',
+                    pdf: p.attachmentPdfName,
+                  }))
+              : [];
+          setHudVisual({
+            title: parsedHud.title || 'TACTICAL DATA',
+            subtitle: parsedHud.subtitle || 'REAL-TIME PROJECTION',
+            type: parsedHud.type || 'metrics',
+            highlightFormula: parsedHud.highlightFormula,
+            items: Array.isArray(parsedHud.items) ? parsedHud.items : [],
+            matchedPosts: related,
+          });
+          playJarvisChime();
+        } catch {}
+      }
+
+      const actionMatch = fullRawText.match(/```action\s*([\s\S]*?)```/);
+      if (actionMatch && actionMatch[1]) {
+        try {
+          applyJarvisAction(JSON.parse(actionMatch[1].trim()));
+        } catch {}
+      }
+
+      if (capturedImg) setScanResultLabel('VISUAL SCAN COMPLETE');
     } catch (err: any) {
-      const errMsg = `エラー詳細: ${err?.message || 'リクエスト処理中に例外が発生しました'}`;
+      const errMsg = `接続エラー: ${err?.message || '再試行してください'}`;
       setUltronMessages((prev) => [...prev, { role: 'assistant', content: errMsg }]);
     } finally {
       setUltronLoading(false);
@@ -2546,6 +2529,15 @@ function CommunityBoard({
                       <span className="mt-2 font-mono text-[11px] font-bold tracking-[0.22em] text-cyan-100">
                         {isListening ? 'LISTENING' : isSpeaking ? 'SPEAKING' : ultronLoading ? 'THINKING' : 'J.A.R.V.I.S.'}
                       </span>
+                      {(isSpeaking || isListening) && (
+                        <div className="mt-2 flex h-4 items-end gap-1">
+                          <span className="animate-eq-1 h-4 w-1 rounded-full bg-cyan-300" />
+                          <span className="animate-eq-2 h-4 w-1 rounded-full bg-emerald-300" />
+                          <span className="animate-eq-3 h-4 w-1 rounded-full bg-cyan-200" />
+                          <span className="animate-eq-4 h-4 w-1 rounded-full bg-emerald-300" />
+                          <span className="animate-eq-2 h-4 w-1 rounded-full bg-cyan-300" />
+                        </div>
+                      )}
                     </div>
                   </button>
 
@@ -2562,41 +2554,96 @@ function CommunityBoard({
                   </div>
                 </div>
 
-                <div className="hidden flex-col gap-3 lg:col-span-4 lg:flex">
-                  <div className="rounded-2xl border border-cyan-400/40 bg-slate-950/85 p-4 font-mono shadow-[0_0_25px_rgba(6,182,212,0.18)]">
-                    <div className="mb-3 flex items-center justify-between border-b border-cyan-500/20 pb-2 text-xs text-cyan-300">
-                      <span>OPERATOR TELEMETRY</span>
-                      <span className="text-emerald-400">ONLINE</span>
-                    </div>
-                    <div className="space-y-3 text-xs">
-                      <div className="flex justify-between">
-                        <span className="text-cyan-400/70">USER</span>
-                        <span className="font-bold text-cyan-100">{session?.nickname || 'MAIZURU STUDENT'}</span>
+                <div className="flex flex-col gap-3 lg:col-span-4">
+                  {hudVisual ? (
+                    <div key={hudVisual.title + hudVisual.items.length} className="animate-hud-reveal rounded-2xl border border-cyan-300/70 bg-slate-950/90 p-4 font-mono shadow-[0_0_35px_rgba(34,211,238,0.28)]">
+                      <div className="mb-2.5 flex items-center justify-between border-b border-cyan-400/30 pb-2">
+                        <div>
+                          <span className="text-[10px] tracking-widest text-cyan-400">{hudVisual.subtitle || 'HOLOGRAPHIC DATA'}</span>
+                          <h3 className="text-sm font-black text-cyan-100">{hudVisual.title}</h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setHudVisual(null)}
+                          className="rounded border border-cyan-500/40 px-2 py-0.5 text-[10px] text-cyan-300 hover:bg-cyan-900/50"
+                        >
+                          CLEAR
+                        </button>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-cyan-400/70">DEPARTMENT</span>
-                        <span className="text-cyan-100">{editDept || '5S / ENGINEERING'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-cyan-400/70">TARGET UNIV</span>
-                        <span className="font-bold text-amber-300">{editTarget || 'TOHOKU UNIV.'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-cyan-400/70">DATABASE</span>
-                        <span className="text-cyan-200">1,650+ ARCHIVES</span>
-                      </div>
-                    </div>
 
-                    <div className="mt-4 border-t border-cyan-500/20 pt-3">
-                      <div className="mb-1.5 flex justify-between text-[10px] text-cyan-300/80">
-                        <span>NEURAL LINK ACTIVITY</span>
-                        <span>{isListening || isSpeaking ? 'ACTIVE' : 'STANDBY'}</span>
+                      {hudVisual.highlightFormula && (
+                        <div className="mb-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-center text-xs font-bold text-amber-200 shadow-[inset_0_0_15px_rgba(251,191,36,0.15)]">
+                          {hudVisual.highlightFormula}
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        {hudVisual.items.map((item, i) => (
+                          <div key={i} className="flex items-start justify-between gap-2 rounded-lg border border-cyan-500/20 bg-cyan-950/35 px-2.5 py-2 text-xs">
+                            <span className="shrink-0 font-bold text-cyan-300">{item.label}</span>
+                            <span className="text-right text-cyan-100">{item.value}</span>
+                          </div>
+                        ))}
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-cyan-950">
-                        <div className={`h-full rounded-full bg-cyan-400 transition-all duration-500 ${isListening || isSpeaking || ultronLoading ? 'w-11/12 animate-pulse' : 'w-2/3'}`} />
+
+                      {hudVisual.matchedPosts && hudVisual.matchedPosts.length > 0 && (
+                        <div className="mt-3 border-t border-cyan-500/25 pt-2.5">
+                          <div className="mb-1.5 text-[10px] font-bold text-emerald-300">LINKED ARCHIVES (CLICK TO OPEN)</div>
+                          <div className="space-y-1.5">
+                            {hudVisual.matchedPosts.map((mp) => (
+                              <button
+                                key={mp.id}
+                                type="button"
+                                onClick={() => {
+                                  applyJarvisAction({ type: 'search_posts', query: mp.title });
+                                  setHudFullscreen(false);
+                                }}
+                                className="flex w-full items-center justify-between rounded-lg border border-emerald-400/35 bg-emerald-950/30 px-2.5 py-1.5 text-left text-[11px] text-emerald-100 transition hover:bg-emerald-900/50"
+                              >
+                                <span className="truncate pr-2">[{mp.category}] {mp.title}</span>
+                                <span className="shrink-0 text-[10px] text-emerald-300">{mp.pdf ? 'PDF' : 'OPEN'}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-cyan-400/40 bg-slate-950/85 p-4 font-mono shadow-[0_0_25px_rgba(6,182,212,0.18)]">
+                      <div className="mb-3 flex items-center justify-between border-b border-cyan-500/20 pb-2 text-xs text-cyan-300">
+                        <span>OPERATOR TELEMETRY</span>
+                        <span className="text-emerald-400">ONLINE</span>
+                      </div>
+                      <div className="space-y-3 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-cyan-400/70">USER</span>
+                          <span className="font-bold text-cyan-100">{session?.nickname || 'MAIZURU STUDENT'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-cyan-400/70">DEPARTMENT</span>
+                          <span className="text-cyan-100">{editDept || '5S / ENGINEERING'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-cyan-400/70">TARGET UNIV</span>
+                          <span className="font-bold text-amber-300">{editTarget || 'TOHOKU UNIV.'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-cyan-400/70">DATABASE</span>
+                          <span className="text-cyan-200">1,650+ ARCHIVES</span>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 border-t border-cyan-500/20 pt-3">
+                        <div className="mb-1.5 flex justify-between text-[10px] text-cyan-300/80">
+                          <span>NEURAL LINK ACTIVITY</span>
+                          <span>{isListening || isSpeaking ? 'ACTIVE' : 'STANDBY'}</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-cyan-950">
+                          <div className={`h-full rounded-full bg-cyan-400 transition-all duration-500 ${isListening || isSpeaking || ultronLoading ? 'w-11/12 animate-pulse' : 'w-2/3'}`} />
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
 

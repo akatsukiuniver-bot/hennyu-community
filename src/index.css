@@ -101,3 +101,17 @@ select {
 .animate-jarvis-rev { animation: jarvis-spin-reverse 11s linear infinite; }
 .animate-jarvis-fast { animation: jarvis-spin-slow 4s linear infinite; }
 .animate-jarvis-scan { animation: jarvis-scanline 2.8s ease-in-out infinite; }
+
+@keyframes hud-panel-reveal {
+  0% { opacity: 0; transform: translateX(24px) scale(0.96); filter: blur(4px); }
+  100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
+}
+@keyframes eq-bounce {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+.animate-hud-reveal { animation: hud-panel-reveal 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-eq-1 { animation: eq-bounce 0.55s ease-in-out infinite; }
+.animate-eq-2 { animation: eq-bounce 0.42s ease-in-out 0.12s infinite; }
+.animate-eq-3 { animation: eq-bounce 0.62s ease-in-out 0.24s infinite; }
+.animate-eq-4 { animation: eq-bounce 0.48s ease-in-out 0.08s infinite; }
