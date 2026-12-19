@@ -333,8 +333,8 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
   }, []);
 
   // 機能プレビューの選択タブ
-  const [autoCollectedCount, setAutoCollectedCount] = useState<number>(12);
-  const BASE_ARTICLE_COUNT = 1627;
+  const [autoCollectedCount, setAutoCollectedCount] = useState<number>(11);
+  const BASE_ARTICLE_COUNT = 1639;
   const totalArticleCount = BASE_ARTICLE_COUNT + autoCollectedCount;
   const featureShowcase = getFeatureShowcase(totalArticleCount);
 
@@ -343,8 +343,14 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
     fetch('https://raw.githubusercontent.com/akatsukiuniver-bot/hennyu-v2/main/public/latest-articles.json', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data && typeof data.count === 'number') {
-          setAutoCollectedCount(data.count);
+        if (!cancelled && data) {
+          const rawCount = Array.isArray(data.articles)
+            ? data.articles.length
+            : typeof data.count === 'number'
+              ? data.count
+              : 12;
+          // 初期1,639件に含まれる既出記事(1件)を除外した正味の新規件数を反映
+          setAutoCollectedCount(Math.max(0, rawCount - 1));
         }
       })
       .catch(() => {});
