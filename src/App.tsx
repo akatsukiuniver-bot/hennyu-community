@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon, Bot, MicOff, VolumeX, Radio } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon, Bot, MicOff, VolumeX, Radio, KeyRound } from 'lucide-react';
 import {
   COMMUNITY_CATEGORIES,
   PDF_MAX_BYTES,
@@ -1158,6 +1158,42 @@ function CommunityBoard({
   });
   const [onlyWithPdf, setOnlyWithPdf] = useState(false);
   const [ultronOpen, setUltronOpen] = useState(false);
+  const [geminiApiKey, setGeminiApiKey] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const hash = window.location.hash || '';
+      const match = hash.match(/gkey=([^&]+)/);
+      if (match && match[1]) {
+        const decoded = decodeURIComponent(match[1]).trim();
+        if (decoded.length > 10) {
+          window.localStorage.setItem('hennyu_custom_gemini_api_key_v1', decoded);
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          return decoded;
+        }
+      }
+      return window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [keyPanelOpen, setKeyPanelOpen] = useState(false);
+  const [keyDraft, setKeyDraft] = useState('');
+  const [keyStatusMsg, setKeyStatusMsg] = useState('');
+
+  const saveSyncedApiKey = (val: string) => {
+    const trimmed = val.trim();
+    try {
+      if (trimmed) {
+        window.localStorage.setItem('hennyu_custom_gemini_api_key_v1', trimmed);
+        setGeminiApiKey(trimmed);
+        setKeyStatusMsg('設定済み・有効（hennyu-v2 共通形式）');
+      } else {
+        window.localStorage.removeItem('hennyu_custom_gemini_api_key_v1');
+        setGeminiApiKey('');
+        setKeyStatusMsg('APIキーを削除しました');
+      }
+    } catch {}
+  };
   const [voiceMode, setVoiceMode] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -1303,6 +1339,42 @@ function CommunityBoard({
     },
   ]);
 
+  const renderJarvisText = (text: string) => {
+    const lines = text.split('\n');
+    return lines.map((line, i) => {
+      const cleaned = line.replace(/^###\s*/, '').replace(/^##\s*/, '').replace(/^#\s*/, '');
+      const parts = cleaned.split(/(\*\*[^*]+\*\*)/g);
+      return (
+        <p key={i} className={line.trim() === '' ? 'h-2' : 'leading-relaxed'}>
+          {parts.map((part, j) =>
+            part.startsWith('**') && part.endsWith('**') ? (
+              <strong key={j} className="font-bold text-cyan-300">{part.slice(2, -2)}</strong>
+            ) : (
+              <span key={j}>{part}</span>
+            )
+          )}
+        </p>
+      );
+    });
+  };
+
+  const applyJarvisAction = (action: any) => {
+    if (!action || typeof action !== 'object') return;
+    if (action.type === 'search_posts' && typeof action.query === 'string') {
+      setSearchQuery(action.query);
+    } else if (action.type === 'filter_pdf') {
+      setOnlyWithPdf(Boolean(action.enabled));
+    } else if (action.type === 'reset_filter') {
+      setOnlyWithPdf(false);
+      setSearchQuery('');
+    } else if (action.type === 'draft_post') {
+      if (typeof setComposerOpen === 'function') setComposerOpen(true);
+      if (action.title) setPostTitle(action.title);
+      if (action.body) setPostBody(action.body);
+      setUltronOpen(false);
+    }
+  };
+
   const askUltron = async (promptText?: string, contextText?: string, speakReply = false) => {
     const q = (promptText ?? ultronInput).trim();
     if (!q || ultronLoading) return;
@@ -1324,9 +1396,14 @@ function CommunityBoard({
             targetUniv: editTarget,
           },
           postContext: activeCtx,
+          apiKey: geminiApiKey,
+          boardSummary: (typeof posts !== 'undefined' && Array.isArray(posts))
+            ? posts.slice(0, 15).map((p: any) => `・[${p.category || '一般'}] ${p.title} (PDF:${p.attachmentPdfName || 'なし'})`).join('\n')
+            : '',
         }),
       });
       const data = await res.json();
+      if (data.action) applyJarvisAction(data.action);
       const replyText = data.reply || data.error || '応答エラーが発生しました。';
       setUltronMessages((prev) => [
         ...prev,
@@ -2035,6 +2112,22 @@ function CommunityBoard({
                 <button
                   type="button"
                   onClick={() => {
+                    setKeyDraft(geminiApiKey);
+                    setKeyPanelOpen(!keyPanelOpen);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                    geminiApiKey
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+                      : 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/40'
+                  }`}
+                  title="hennyu-v2 共通 AI APIキー設定"
+                >
+                  <KeyRound size={13} />
+                  <span>{geminiApiKey ? 'API有効' : 'キー設定'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     const next = !voiceMode;
                     setVoiceMode(next);
                     if (next) startJarvisListening();
@@ -2074,6 +2167,38 @@ function CommunityBoard({
                 </button>
               </div>
             </div>
+
+            {keyPanelOpen && (
+              <div className="border-b border-emerald-500/30 bg-slate-950/95 px-4 py-3 text-xs text-slate-200">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="font-bold text-emerald-300">🔑 AI APIキー同期設定（hennyu-v2 共通）</span>
+                  <span className="text-[11px] text-emerald-400">{geminiApiKey ? '設定済み・有効' : '未設定'}</span>
+                </div>
+                <p className="mb-2 text-[11px] text-slate-400">
+                  編入ナビ（hennyu-v2）マイページと同じキー（AIza...）を共有します。
+                </p>
+                <div className="flex gap-1.5">
+                  <input
+                    type="password"
+                    value={keyDraft}
+                    onChange={(e) => setKeyDraft(e.target.value)}
+                    placeholder="AIzaSy..."
+                    className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveSyncedApiKey(keyDraft);
+                      setKeyPanelOpen(false);
+                    }}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-500"
+                  >
+                    保存
+                  </button>
+                </div>
+                {keyStatusMsg && <p className="mt-1 text-[11px] text-emerald-300">{keyStatusMsg}</p>}
+              </div>
+            )}
 
             {ultronContext && (
               <div className={`flex items-center justify-between border-b px-3.5 py-2 text-xs ${isDark ? 'border-slate-800 bg-slate-800/70 text-cyan-300' : 'border-slate-200 bg-cyan-50 text-cyan-800'}`}>
@@ -2164,7 +2289,7 @@ function CommunityBoard({
                           : 'bg-slate-100 text-slate-800'
                     }`}
                   >
-                    {m.content}
+                    {m.role === 'assistant' ? renderJarvisText(m.content) : m.content}
                   </div>
                 </div>
               ))}
