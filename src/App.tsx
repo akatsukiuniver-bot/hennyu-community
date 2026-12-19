@@ -238,6 +238,26 @@ const getFeatureShowcase = (totalArticles: number) => [
 ] as const;
 
 export default function App() {
+  const [autoCollectedCount, setAutoCollectedCount] = useState<number>(12);
+  const BASE_ARTICLE_COUNT = 1639;
+  const totalArticleCount = BASE_ARTICLE_COUNT + autoCollectedCount;
+  const featureShowcase = getFeatureShowcase(totalArticleCount);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('https://raw.githubusercontent.com/akatsukiuniver-bot/hennyu-v2/main/public/latest-articles.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.count === 'number') {
+          setAutoCollectedCount(data.count);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [session, setSession] = useState<SchoolSession | null>(null);
   const [booting, setBooting] = useState(true);
 
