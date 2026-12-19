@@ -334,7 +334,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
 
   // 機能プレビューの選択タブ
   const [autoCollectedCount, setAutoCollectedCount] = useState<number>(12);
-  const BASE_ARTICLE_COUNT = 1639;
+  const BASE_ARTICLE_COUNT = 1627;
   const totalArticleCount = BASE_ARTICLE_COUNT + autoCollectedCount;
   const featureShowcase = getFeatureShowcase(totalArticleCount);
 
