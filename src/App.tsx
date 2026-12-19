@@ -1459,7 +1459,6 @@ function CommunityBoard({
 
     if (genId === ttsGenerationIdRef.current) {
       isQueueSpeakingRef.current = false;
-      setActiveSpokenText('');
       setIsSpeaking(false);
       if (voiceModeRef.current) {
         setTimeout(() => startJarvisListening(), 120);
@@ -1823,93 +1822,143 @@ function CommunityBoard({
     if (!finalPrompt) return;
 
     setUltronLoading(true);
-    setActiveSpokenText('');
-    
+    setActiveSpokenText('思考・戦術演算中...');
 
     try {
-      // ステップ1: JavaScriptでアプリ内の「本物の投稿・PDFアーカイブ」だけを厳密検索（嘘ゼロ）
-      const matchedPosts = searchRealCommunityArchives(finalPrompt);
       const smartLink = resolveSmartExternalUrl(finalPrompt);
+      const isPlanningOrAdvice = /(予定|スケジュール|計画|立て|ロードマップ|勉強法|進め方|対策|教えて|解説|比較|まとめ|どうすれば)/.test(finalPrompt) && !smartLink;
+      const matchedPosts = isPlanningOrAdvice ? [] : searchRealCommunityArchives(finalPrompt);
 
-      // ステップ2: 外部サイト指定があれば即座に実行
       if (smartLink) {
         try {
-          const w = window.open(smartLink.url, '_blank', 'noopener,noreferrer');
-          if (!w || w.closed || typeof w.closed === 'undefined') {
-            
-          }
+          window.open(smartLink.url, '_blank', 'noopener,noreferrer');
         } catch {}
       }
 
-      // ステップ3: 右パネルの資料（HUD）は「本物の検索結果＋確定リンク」のみで構築（AIに架空データを書かせない）
-      const realItems = matchedPosts.map((p: any, idx: number) => ({
-        label: `実データ #${idx + 1} // ${p.category || '投稿'}`,
-        value: String(p.title || '無題'),
-        note: `投稿者: ${p.authorName || '先輩'} / PDF: ${p.attachmentPdfName || 'なし'} — ${String(p.body || p.content || '').replace(/\s+/g, ' ').slice(0, 65)}`,
-        accent: idx === 0 ? 'cyan' : 'amber',
-      }));
-
-      setHudVisual({
-        title: smartLink ? `ACTION: ${smartLink.label}` : `ARCHIVE SEARCH: ${cleanSearchPhrase(finalPrompt) || finalPrompt}`,
-        subtitle: `REAL DATABASE MATCH: ${matchedPosts.length} RECORDS`,
-        badge: matchedPosts.length > 0 ? 'VERIFIED ARCHIVE' : 'EXTERNAL / DIRECT',
-        mode: smartLink ? 'web_portal' : 'comparison',
-        externalUrl: smartLink?.url || '',
-        externalLabel: smartLink?.label || '',
-        highlightFormula:
-          matchedPosts.length > 0
-            ? `コミュニティ内実データ ${matchedPosts.length} 件を抽出完了`
-            : 'コミュニティ内に該当投稿は0件です（架空データは生成していません）',
-        items:
-          realItems.length > 0
-            ? realItems
-            : [
-                {
-                  label: 'DATABASE STATUS',
-                  value: '該当する先輩投稿・PDFは0件です',
-                  note: '別のキーワードで検索するか、外部ポータルを参照してください。',
-                  accent: 'amber',
-                },
-              ],
-        followUpPrompts: [
-          matchedPosts[0] ? `「${matchedPosts[0].title}」の要点を教えて` : '高専からの編入数学の進め方を教えて',
-          '過去問PDFがある投稿を探して',
-        ],
-      } as any);
-
-      // ステップ4: 分散AI頭脳（Claude / Groq / Gemini）に「事実のみに基づく簡潔な発話文」だけを生成させる
       const userName = session?.nickname || 'サー';
-      const cameraBase64 = captureCameraFrameBase64();
       const liveContext = collectLiveAppContext();
-      const factSummary = [
-        liveContext,
-        cameraBase64 ? '光学カメラ映像フレーム取得済み' : '',
-        `ユーザー名: ${userName}`,
-        smartLink ? `実行済み外部アクション: ${smartLink.label} (${smartLink.url}) を起動済み` : '外部サイト起動: なし',
-        `コミュニティ実投稿ヒット数: ${matchedPosts.length}件`,
-        ...matchedPosts.map((p: any) => `- タイトル「${p.title}」(PDF:${p.attachmentPdfName || 'なし'})`),
-        contextText ? `追加参照テキスト: ${contextText.slice(0, 600)}` : '',
-      ].join('\n');
+      const cameraBase64 = captureCameraFrameBase64();
 
-      const systemPrompt = [
-        'あなたは映画アイアンマンのAI執事J.A.R.V.I.S.です。',
-        '以下の【確定事実】だけを元に、ユーザーへ報告する日本語のセリフを2文以内（60〜90文字）で出力してください。',
-        '【厳守ルール】',
-        '- 確定事実に書かれていない数値・カバー率・大学名・書籍評価を絶対に捏造しないでください。',
-        '- JSONや記号や箇条書きは一切出力せず、そのまま声に出して読み上げる自然な日本語のセリフだけを返してください。',
-        '- 呼びかけは「サー」（または登録名）とし、冷静で知的な執事口調にしてください。',
-      ].join('\n');
+      if (isPlanningOrAdvice) {
+        // 【モードA: 戦略・スケジュール立案モード】AIに具体的な行動計画（JSON＋発話）を構築させる
+        const planSystemPrompt = [
+          'あなたは映画アイアンマンのAI執事J.A.R.V.I.S.です。',
+          'ユーザーの要望に対して、実践的なスケジュールまたは戦術プランを作成してください。',
+          '【絶対ルール】',
+          '- 最初の行に、そのまま声に出して読み上げる自然な日本語セリフ（2文以内・60〜90文字・呼びかけは「サー」）を出力してください。',
+          '- 架空の過去問正答率や存在しない個人の体験談は書かないでください。',
+          '- セリフの直後に必ず以下のJSONブロックを1つだけ出力してください：',
+          '```plan',
+          '{"title":"今週の戦術スケジュール","summary":"全体の狙いを1文で","steps":[{"label":"DAY 1-2 // 基礎固め","value":"具体的な学習タスク","note":"目標と時間配分"},{"label":"DAY 3-4 // 標準演習","value":"具体的な学習タスク","note":"目標と時間配分"},{"label":"DAY 5-7 // 弱点補強・復習","value":"具体的な学習タスク","note":"目標と時間配分"}],"nextQueries":["次の提案1","次の提案2"]}',
+          '```',
+          liveContext,
+        ].join('\n');
 
-      const rawReply = await queryDistributedBrain(
-        systemPrompt,
-        `【ユーザーの指示】${finalPrompt}\n\n【確定事実】\n${factSummary}`
-      );
+        const rawPlanReply = await queryDistributedBrain(planSystemPrompt, finalPrompt);
+        const planMatch = rawPlanReply.match(/```plan\s*([\s\S]*?)```/);
+        const speechOnly = normalizeJapaneseForSpeech(rawPlanReply.replace(/```plan[\s\S]*?```/g, '').trim());
 
-      // 字幕と音声に「全く同じ確定テキスト」を渡す（1文字のズレも発生させない）
-      const exactSpeechAndSubtitle = normalizeJapaneseForSpeech(rawReply);
-      setActiveSpokenText(exactSpeechAndSubtitle);
-      if (speakReply || voiceModeRef.current) {
-        await speakJarvis(exactSpeechAndSubtitle);
+        let parsedPlan: any = null;
+        if (planMatch) {
+          try { parsedPlan = JSON.parse(planMatch[1].trim()); } catch {}
+        }
+
+        setHudVisual({
+          title: parsedPlan?.title || `TACTICAL PLAN: ${finalPrompt}`,
+          subtitle: 'J.A.R.V.I.S. STRATEGIC PLANNER',
+          badge: 'ACTION PLAN READY',
+          mode: 'roadmap',
+          externalUrl: '',
+          externalLabel: '',
+          highlightFormula: parsedPlan?.summary || '実行可能なステッププランをホログラムに展開しました',
+          items: Array.isArray(parsedPlan?.steps) && parsedPlan.steps.length > 0
+            ? parsedPlan.steps.map((s: any, idx: number) => ({
+                label: s.label || `STEP 0${idx + 1}`,
+                value: s.value || '',
+                note: s.note || '',
+                accent: idx === 0 ? 'cyan' : 'amber',
+              }))
+            : [{ label: 'PLAN', value: speechOnly, note: '実行準備完了', accent: 'cyan' }],
+          followUpPrompts: Array.isArray(parsedPlan?.nextQueries) && parsedPlan.nextQueries.length > 0
+            ? parsedPlan.nextQueries
+            : ['編入数学の優先単元を教えて', '過去問PDFがある投稿を探して'],
+        } as any);
+
+        setActiveSpokenText(speechOnly);
+        if (speakReply || voiceModeRef.current) {
+          await speakJarvis(speechOnly);
+        } else {
+          setActiveSpokenText(speechOnly);
+        }
+      } else {
+        // 【モードB: 実データ検索・外部ポータル直結モード（嘘ゼロ）】
+        const realItems = matchedPosts.map((p: any, idx: number) => ({
+          label: `実データ #${idx + 1} // ${p.category || '投稿'}`,
+          value: String(p.title || '無題'),
+          note: `投稿者: ${p.authorName || '先輩'} / PDF: ${p.attachmentPdfName || 'なし'} — ${String(p.body || p.content || '').replace(/\s+/g, ' ').slice(0, 65)}`,
+          accent: idx === 0 ? 'cyan' : 'amber',
+        }));
+
+        setHudVisual({
+          title: smartLink ? `ACTION: ${smartLink.label}` : `ARCHIVE SEARCH: ${cleanSearchPhrase(finalPrompt) || finalPrompt}`,
+          subtitle: `REAL DATABASE MATCH: ${matchedPosts.length} RECORDS`,
+          badge: matchedPosts.length > 0 ? 'VERIFIED ARCHIVE' : 'EXTERNAL / DIRECT',
+          mode: smartLink ? 'web_portal' : 'comparison',
+          externalUrl: smartLink?.url || '',
+          externalLabel: smartLink?.label || '',
+          highlightFormula:
+            matchedPosts.length > 0
+              ? `コミュニティ内実データ ${matchedPosts.length} 件を抽出完了`
+              : smartLink
+              ? `${smartLink.label} を起動しました`
+              : 'コミュニティ内に該当投稿は0件です',
+          items:
+            realItems.length > 0
+              ? realItems
+              : [
+                  {
+                    label: smartLink ? 'PORTAL LAUNCHED' : 'DATABASE STATUS',
+                    value: smartLink ? `${smartLink.url} へ接続完了` : '該当する先輩投稿・PDFは0件です',
+                    note: smartLink ? '別タブが開かない場合は右上の「別タブで開く」を押してください。' : '別のキーワードで検索するか、計画立案を指示してください。',
+                    accent: 'cyan',
+                  },
+                ],
+          followUpPrompts: [
+            matchedPosts[0] ? `「${matchedPosts[0].title}」の要点を教えて` : '今週の勉強スケジュールを立てて',
+            '過去問PDFがある投稿を探して',
+          ],
+        } as any);
+
+        const factSummary = [
+          `ユーザー名: ${userName}`,
+          smartLink ? `実行済み外部アクション: ${smartLink.label} を起動済み` : '外部サイト起動: なし',
+          `コミュニティ実投稿ヒット数: ${matchedPosts.length}件`,
+          ...matchedPosts.map((p: any) => `- タイトル「${p.title}」(PDF:${p.attachmentPdfName || 'なし'})`),
+          cameraBase64 ? '光学カメラ映像取得済み' : '',
+          contextText ? `追加参照テキスト: ${contextText.slice(0, 500)}` : '',
+        ].join('\n');
+
+        const searchSystemPrompt = [
+          'あなたは映画アイアンマンのAI執事J.A.R.V.I.S.です。',
+          '以下の【確定事実】だけを元に、ユーザーへ報告する日本語のセリフを2文以内（60〜90文字）で出力してください。',
+          '【厳守ルール】',
+          '- 確定事実に書かれていない数値や評価を絶対に捏造しないでください。',
+          '- JSONや記号は一切出力せず、声に出して読み上げる日本語のセリフだけを返してください。',
+          '- 呼びかけは「サー」とし、冷静で知的な執事口調にしてください。',
+        ].join('\n');
+
+        const rawReply = await queryDistributedBrain(
+          searchSystemPrompt,
+          `【ユーザーの指示】${finalPrompt}\n\n【確定事実】\n${factSummary}`
+        );
+
+        const exactSpeechAndSubtitle = normalizeJapaneseForSpeech(rawReply);
+        setActiveSpokenText(exactSpeechAndSubtitle);
+        if (speakReply || voiceModeRef.current) {
+          await speakJarvis(exactSpeechAndSubtitle);
+        } else {
+          setActiveSpokenText(exactSpeechAndSubtitle);
+        }
       }
     } catch (err: any) {
       const msg = err?.message || 'システムエラーが発生しました。';
@@ -2615,7 +2664,7 @@ function CommunityBoard({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-black tracking-[0.25em] text-cyan-300">J.A.R.V.I.S. // OPEN ULTRON</span>
-                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">HYBRID MK-VII</span>
+                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">HYBRID MK-VIII</span>
                     </div>
                     <p className="font-mono text-[11px] text-cyan-400/80">
                       {isSpeaking ? 'AUDIO OUTPUT STREAMING...' : isListening ? 'ACOUSTIC SENSOR LISTENING...' : ultronLoading ? 'NEURAL CORE COMPUTING...' : 'SYSTEM ONLINE // READY FOR VOICE COMMAND'}
