@@ -800,7 +800,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
               </div>
 
               <form
-                className="mt-6 space-y-4"
+                className="mt-6 space-y-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!otpSent) void handleSendOtp();
@@ -841,7 +841,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
                 )}
 
                 {otpSent && (
-                  <div className="space-y-4 rounded-2xl border border-slate-200 bg-white/80 p-4">
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-white/80 p-4">
                     <label className="block text-sm font-bold text-slate-800">
                       確認コード（6〜8桁）
                       <input
@@ -1392,7 +1392,7 @@ function CommunityBoard({
       </header>
 
       <div className="mx-auto grid max-w-7xl gap-5 px-4 py-5 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6 lg:px-6 xl:grid-cols-[260px_minmax(0,1fr)_260px]">
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start">
           <section className={`${cardClass} p-4`}>
             <p className="text-xs font-semibold tracking-wide text-slate-500">参加メンバー</p>
             <p className="mt-1.5 flex items-end gap-1.5">
@@ -1450,7 +1450,7 @@ function CommunityBoard({
           </section>
         </aside>
 
-        <main className="min-w-0 space-y-4">
+        <main className="min-w-0 space-y-3">
           {editingProfile && (
             <section className={`${cardClass} p-4 ring-indigo-500/30`}>
               <div className="grid gap-3 sm:grid-cols-3">
@@ -1541,7 +1541,7 @@ function CommunityBoard({
               <textarea
                 value={postBody}
                 onChange={(event) => setPostBody(event.target.value)}
-                rows={4}
+                rows={3}
                 placeholder="同じ学校の先輩・同期に聞きたいこと、共有したいことを書いてください"
                 className={`${composerInputClass} resize-y leading-7`}
               />
@@ -1613,7 +1613,7 @@ function CommunityBoard({
               const tone = CATEGORY_TONES[meta.id];
               const mine = isMyContent(post.userId, post.authorNickname, session, Boolean(post.isSeed || post.id.startsWith('seed_')));
               return (
-                <article key={post.id} className={`${cardClass} p-4 sm:p-6`}>
+                <article key={post.id} className={`${cardClass} p-4`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tone}`}>
@@ -1772,7 +1772,7 @@ function CommunityBoard({
           )}
         </main>
 
-        <aside className="hidden space-y-4 xl:sticky xl:top-24 xl:block xl:self-start">
+        <aside className="hidden space-y-3 xl:sticky xl:top-24 xl:block xl:self-start">
           <section className={`${cardClass} p-4`}>
             <p className="text-sm font-bold tracking-wide text-slate-900">このルームの使い方</p>
             <ul className="mt-3 space-y-3 text-sm leading-7 text-slate-600">
