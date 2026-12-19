@@ -70,10 +70,33 @@ export default async function handler(req: Request) {
       parts: [{ text: m.content.replace(/^🎙️\s*/, '') }],
     }));
 
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+    // まずAPIキーで利用可能な generateContent 対応モデル一覧を動的取得
+    let candidateModels: string[] = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+    try {
+      const listRes = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models',
+        { headers: { 'x-goog-api-key': geminiKey } }
+      );
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        const available = (listData.models || [])
+          .filter((m: any) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map((m: any) => String(m.name || '').replace(/^models\//, ''))
+          .filter((name: string) => name.includes('gemini') && !name.includes('embedding') && !name.includes('vision'));
+
+        // flash系を優先順に並べ替え
+        const flashModels = available.filter((n: string) => n.includes('flash')).reverse();
+        const proModels = available.filter((n: string) => n.includes('pro')).reverse();
+        const merged = [...new Set([...flashModels, ...proModels, ...available])];
+        if (merged.length > 0) {
+          candidateModels = merged.slice(0, 5);
+        }
+      }
+    } catch {}
+
     let lastErr = '';
 
-    for (const model of models) {
+    for (const model of candidateModels) {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
@@ -117,7 +140,7 @@ export default async function handler(req: Request) {
     }
 
     return new Response(
-      JSON.stringify({ error: `Gemini API エラー: ${lastErr.slice(0, 220)}` }),
+      JSON.stringify({ error: `Gemini API エラー (${candidateModels.join(', ')}): ${lastErr.slice(0, 220)}` }),
       { status: 502, headers: { 'Content-Type': 'application/json' } }
     );
   } catch (err: any) {
