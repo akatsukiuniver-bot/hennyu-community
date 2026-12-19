@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon, Bot, MicOff, VolumeX, Radio, KeyRound } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon, Bot, MicOff, VolumeX, Radio, KeyRound, Camera, Maximize2, Minimize2, Scan } from 'lucide-react';
 import {
   COMMUNITY_CATEGORIES,
   PDF_MAX_BYTES,
@@ -1195,6 +1195,71 @@ function CommunityBoard({
     } catch {}
   };
   const [voiceMode, setVoiceMode] = useState(false);
+  const [hudFullscreen, setHudFullscreen] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [scanResultLabel, setScanResultLabel] = useState('OPTICAL SENSOR STANDBY');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const toggleJarvisCamera = async (enable?: boolean) => {
+    const next = enable !== undefined ? enable : !cameraActive;
+    if (!next) {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      setCameraActive(false);
+      setScanResultLabel('OPTICAL SENSOR OFFLINE');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setScanResultLabel('OPTICAL TARGETING ACTIVE');
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 80);
+    } catch {
+      setScanResultLabel('CAMERA PERMISSION DENIED');
+    }
+  };
+
+  const captureCameraFrameBase64 = (): string | null => {
+    if (!cameraActive || !videoRef.current || !canvasRef.current) return null;
+    const v = videoRef.current;
+    const c = canvasRef.current;
+    if (!v.videoWidth || !v.videoHeight) return null;
+    c.width = 640;
+    c.height = Math.round((v.videoHeight / v.videoWidth) * 640);
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL('image/jpeg', 0.78);
+    return dataUrl.split(',')[1] || null;
+  };
+
+  const playJarvisChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(980, ctx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.23);
+    } catch {}
+  };
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceMuted, setVoiceMuted] = useState(false);
@@ -1533,10 +1598,21 @@ function CommunityBoard({
         .filter(Boolean)
         .join('\n');
 
-      const contents = nextMsgs.slice(-8).map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content.replace(/^🎙️\s*/, '') }],
-      }));
+      const capturedImg = captureCameraFrameBase64();
+      if (capturedImg) {
+        setScanResultLabel('ANALYZING VISUAL INPUT...');
+      }
+      const contents = nextMsgs.slice(-6).map((m, idx, arr) => {
+        const isLastUser = idx === arr.length - 1 && m.role === 'user';
+        const parts: any[] = [{ text: m.content.replace(/^🎙️\s*/, '') }];
+        if (isLastUser && capturedImg) {
+          parts.push({ inlineData: { mimeType: 'image/jpeg', data: capturedImg } });
+        }
+        return {
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts,
+        };
+      });
 
       let models = [cachedModelRef.current, 'gemini-2.5-flash', 'gemini-2.0-flash'];
       if (cachedModelRef.current === 'gemini-2.5-flash') try {
@@ -1604,6 +1680,7 @@ function CommunityBoard({
             } catch {}
           }
           const cleanReply = rawText.replace(/```action[\s\S]*?```/g, '').trim() || '了解しました。';
+          if (capturedImg) setScanResultLabel('VISUAL SCAN COMPLETE');
           if (action) applyJarvisAction(action);
           setUltronMessages((prev) => [...prev, { role: 'assistant', content: cleanReply }]);
           if (speakReply || voiceModeRef.current) speakJarvis(cleanReply);
@@ -2301,8 +2378,8 @@ function CommunityBoard({
       </div>
 
       {ultronOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-end bg-black/60 p-0 backdrop-blur-xs sm:p-4">
-          <div className={`flex h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl sm:h-[640px] sm:max-w-md sm:rounded-2xl ${isDark ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700' : 'bg-white text-slate-900 ring-1 ring-slate-200'} shadow-2xl`}>
+        <div className={`fixed inset-0 z-50 flex ${hudFullscreen ? 'items-center justify-center bg-slate-950/95 p-0' : 'items-end justify-end bg-black/60 p-0 backdrop-blur-xs sm:p-4'}`}>
+          <div className={`flex flex-col overflow-hidden transition-all duration-300 ${hudFullscreen ? 'h-screen w-screen rounded-none bg-slate-950 text-slate-100' : `h-[85vh] w-full rounded-t-2xl sm:h-[660px] sm:max-w-md sm:rounded-2xl ${isDark ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700' : 'bg-white text-slate-900 ring-1 ring-slate-200'} shadow-2xl`}>`}>
             <div className="flex items-center justify-between bg-gradient-to-r from-slate-950 via-indigo-950 to-cyan-950 px-4 py-3 text-white">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/20 ring-1 ring-cyan-400/40">
@@ -2331,6 +2408,38 @@ function CommunityBoard({
                 >
                   <KeyRound size={13} />
                   <span>{geminiApiKey ? 'API有効' : 'キー設定'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleJarvisCamera()}
+                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                    cameraActive
+                      ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/40'
+                      : 'bg-white/10 text-cyan-200 hover:bg-white/20'
+                  }`}
+                  title="カメラ視覚認識ON/OFF"
+                >
+                  <Camera size={13} />
+                  <span>{cameraActive ? '視覚ON' : 'カメラ'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextFull = !hudFullscreen;
+                    setHudFullscreen(nextFull);
+                    if (nextFull && !voiceMode) {
+                      setVoiceMode(true);
+                      playJarvisChime();
+                      startJarvisListening();
+                    }
+                  }}
+                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                    hudFullscreen ? 'bg-indigo-500 text-white' : 'bg-white/10 text-cyan-200 hover:bg-white/20'
+                  }`}
+                  title="全画面JARVIS HUD切替"
+                >
+                  {hudFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                  <span>HUD</span>
                 </button>
                 <button
                   type="button"
@@ -2366,6 +2475,8 @@ function CommunityBoard({
                   type="button"
                   onClick={() => {
                     setVoiceMode(false);
+                    setHudFullscreen(false);
+                    toggleJarvisCamera(false);
                     setUltronOpen(false);
                   }}
                 className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
@@ -2454,6 +2565,20 @@ function CommunityBoard({
                     {isListening ? <Mic size={26} className="animate-pulse" /> : <Bot size={26} />}
                   </span>
                 </button>
+                {cameraActive && (
+                  <div className="relative mb-3 w-full max-w-xs overflow-hidden rounded-xl border border-cyan-400/50 bg-black shadow-lg shadow-cyan-500/20">
+                    <video ref={videoRef} playsInline muted className="h-36 w-full object-cover" />
+                    <canvas ref={canvasRef} className="hidden" />
+                    <div className="pointer-events-none absolute inset-0 border-2 border-cyan-400/30">
+                      <div className="absolute top-2 left-2 flex items-center gap-1 rounded bg-slate-950/80 px-2 py-0.5 text-[10px] font-mono text-cyan-300">
+                        <Scan size={11} className="animate-pulse" />
+                        <span>{scanResultLabel}</span>
+                      </div>
+                      <div className="absolute inset-x-6 top-1/2 h-px -translate-y-1/2 bg-cyan-400/60 shadow-[0_0_8px_#22d3ee]" />
+                    </div>
+                  </div>
+                )}
+
                 <p className="mt-3 text-xs font-bold tracking-widest text-cyan-300 uppercase">
                   {isListening ? 'LISTENING — 話しかけてください' : isSpeaking ? 'JARVIS SPEAKING...' : 'TAP CORE TO SPEAK'}
                 </p>
