@@ -63,6 +63,25 @@ import {
 const LOGIN_BG_IMAGE =
   'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=2400&q=80';
 
+const HERO_BG_SLIDES = [
+  {
+    url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=2400&q=80',
+    label: '最先端の大学キャンパス・研究環境へ',
+  },
+  {
+    url: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=2400&q=80',
+    label: '志望大学へのステップを確実にサポート',
+  },
+  {
+    url: 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=2400&q=80',
+    label: '毎日増える合格体験記と過去問データベース',
+  },
+  {
+    url: 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=2400&q=80',
+    label: '同じ学校の仲間・先輩とつながる学内ルーム',
+  },
+] as const;
+
 // 日本語が最も読みやすく見えるフォントスタック
 const FONT_FAMILY =
   '"Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", system-ui, sans-serif';
@@ -289,6 +308,16 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
   const [authMessage, setAuthMessage] = useState('');
   const [authError, setAuthError] = useState('');
 
+  // ヒーロー背景スライドショー用インデックス（5秒ごとに自動切り替え）
+  const [heroSlide, setHeroSlide] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHeroSlide((prev) => (prev + 1) % HERO_BG_SLIDES.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // スクロール連動ショーケース用のアクティブインデックス
   const [activeFeature, setActiveFeature] = useState(0);
   const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -411,16 +440,24 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
         </div>
       </header>
 
-      {/* 1. ファーストビュー（ヒーローセクション） */}
+      {/* 1. ファーストビュー（ヒーローセクション：5秒ごとの背景スライドショー） */}
       <section className="relative overflow-hidden py-20 sm:py-28 lg:py-32">
+        {HERO_BG_SLIDES.map((slide, idx) => {
+          const isCurrent = heroSlide === idx;
+          return (
+            <div
+              key={slide.url}
+              aria-hidden="true"
+              className={`absolute inset-0 bg-cover bg-center transition-all duration-[1800ms] ease-out ${
+                isCurrent ? 'scale-105 opacity-100' : 'scale-100 opacity-0'
+              }`}
+              style={{ backgroundImage: `url("${slide.url}")` }}
+            />
+          );
+        })}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url("${LOGIN_BG_IMAGE}")` }}
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-slate-900/80 to-indigo-950/85"
+          className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-slate-900/75 to-indigo-950/85"
         />
         <div
           aria-hidden="true"
@@ -483,6 +520,19 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
             <p className="mt-4 text-xs text-slate-400">
               ※ 対策アプリ・学内コミュニティともに舞鶴高専の学内メール（@g.maizuru-ct.ac.jp）認証が必要です
             </p>
+            <div className="mt-7 flex items-center justify-center gap-2" aria-label="背景スライド切り替え">
+              {HERO_BG_SLIDES.map((slide, idx) => (
+                <button
+                  key={slide.url}
+                  type="button"
+                  aria-label={slide.label}
+                  onClick={() => setHeroSlide(idx)}
+                  className={`h-1.5 rounded-full transition-all duration-500 ${
+                    heroSlide === idx ? 'w-7 bg-emerald-400' : 'w-2 bg-white/30 hover:bg-white/60'
+                  }`}
+                />
+              ))}
+            </div>
           </Reveal>
         </div>
       </section>
