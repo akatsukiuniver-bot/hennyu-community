@@ -1384,37 +1384,144 @@ function CommunityBoard({
     setUltronMessages(nextMsgs);
     if (!promptText) setUltronInput('');
     setUltronLoading(true);
+
+    const activeKey = (
+      geminiApiKey ||
+      (typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '' : '')
+    ).trim();
+
+    if (!activeKey) {
+      const msg = 'AI APIキーが未設定です。上の「キー設定」ボタンから Gemini APIキー（AIza...）を保存してください。';
+      setUltronMessages((prev) => [...prev, { role: 'assistant', content: msg }]);
+      if (speakReply || voiceModeRef.current) speakJarvis(msg);
+      setUltronLoading(false);
+      return;
+    }
+
     try {
-      const res = await fetch('/api/jarvis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: nextMsgs.slice(-8),
-          profile: {
-            nickname: session?.nickname,
-            dept: editDept,
-            targetUniv: editTarget,
-          },
-          postContext: activeCtx,
-          apiKey: geminiApiKey,
-          boardSummary: (typeof posts !== 'undefined' && Array.isArray(posts))
-            ? posts.slice(0, 15).map((p: any) => `・[${p.category || '一般'}] ${p.title} (PDF:${p.attachmentPdfName || 'なし'})`).join('\n')
-            : '',
-        }),
-      });
-      const data = await res.json();
-      if (data.action) applyJarvisAction(data.action);
-      const replyText = data.reply || data.error || '応答エラーが発生しました。';
-      setUltronMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: replyText },
-      ]);
-      if (speakReply || voiceModeRef.current) speakJarvis(replyText);
-    } catch {
-      setUltronMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: '通信エラーが発生しました。ネットワークを確認して再試行してください。' },
-      ]);
+      const boardSummary =
+        typeof posts !== 'undefined' && Array.isArray(posts)
+          ? posts
+              .slice(0, 15)
+              .map((p: any) => `・[${p.category || '一般'}] ${p.title} (PDF:${p.attachmentPdfName || 'なし'})`)
+              .join('\n')
+          : '';
+
+      const systemPrompt = [
+        'あなたは舞鶴工業高等専門学校（高専）の大学編入専門パーソナルAIエージェント「JARVIS（OPEN ULTRON）」です。',
+        '映画のJARVISのように知的で落ち着きがあり、かつ高専編入（1,650件以上の編入体験談データベース・数学/物理/専門/TOEIC/面接）に精通した頼れる相棒として振る舞ってください。',
+        `現在のユーザー情報: 名前=${session?.nickname || '高専生'}, 学科・学年=${editDept || '未設定'}, 志望校=${editTarget || '未設定'}`,
+        `現在の日時: ${new Date().toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' })}`,
+        boardSummary ? `現在の学内コミュニティ掲示板の投稿一覧:\n${boardSummary}` : '',
+        activeCtx ? `ユーザーが現在選択している投稿の詳細:\n${activeCtx}` : '',
+        '',
+        '【重要：アプリ操作アクション指示】',
+        'ユーザーの依頼に応じて画面を直接操作したい場合は、回答の最後に必ず以下のJSONブロックを1つだけ含めてください（操作不要な場合は含めない）：',
+        '```action',
+        '{"type": "search_posts", "query": "検索キーワード"}',
+        '```',
+        '利用可能なアクション一覧:',
+        '1. 投稿検索: {"type": "search_posts", "query": "キーワード"}',
+        '2. PDF絞り込み: {"type": "filter_pdf", "enabled": true}',
+        '3. フィルタ解除: {"type": "reset_filter"}',
+        '4. 新規投稿の下書き自動入力: {"type": "draft_post", "title": "投稿タイトル", "body": "本文テキスト"}',
+        '',
+        '【回答スタイル】',
+        '- 音声読み上げにも自然に通るよう、簡潔かつ核心を突いた日本語で答えること（200〜400文字程度を目安に、必要な時だけ詳細化）。',
+        '- 模擬面接や口頭試問を求められたら、面接官役として1問ずつ鋭い質問を投げかけ、ユーザーの回答に対して具体的な改善点をフィードバックすること。',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const contents = nextMsgs.slice(-8).map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content.replace(/^🎙️\s*/, '') }],
+      }));
+
+      let models = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+      try {
+        const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+          headers: { 'x-goog-api-key': activeKey },
+        });
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          const valid = (listData.models || [])
+            .filter(
+              (m: any) =>
+                Array.isArray(m.supportedGenerationMethods) &&
+                m.supportedGenerationMethods.includes('generateContent')
+            )
+            .map((m: any) => String(m.name || '').replace(/^models\//, ''))
+            .filter(
+              (n: string) =>
+                n.includes('gemini') &&
+                !n.includes('embedding') &&
+                !n.includes('tts') &&
+                !n.includes('audio') &&
+                !n.includes('image') &&
+                !n.includes('vision') &&
+                !n.includes('live')
+            );
+          const flash = valid.filter((n: string) => n.includes('flash')).reverse();
+          const pro = valid.filter((n: string) => n.includes('pro')).reverse();
+          const combined = [...new Set([...flash, ...pro, ...valid])];
+          if (combined.length > 0) models = combined.slice(0, 4);
+        }
+      } catch {}
+
+      let succeeded = false;
+      let lastDetail = '';
+
+      for (const model of models) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': activeKey,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: {
+                temperature: 0.65,
+                maxOutputTokens: 1024,
+              },
+            }),
+          }
+        );
+
+        if (res.ok) {
+          const data = await res.json();
+          const rawText: string =
+            data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
+          let action: any = null;
+          const actionMatch = rawText.match(/```action\s*([\s\S]*?)```/);
+          if (actionMatch && actionMatch[1]) {
+            try {
+              action = JSON.parse(actionMatch[1].trim());
+            } catch {}
+          }
+          const cleanReply = rawText.replace(/```action[\s\S]*?```/g, '').trim() || '了解しました。';
+          if (action) applyJarvisAction(action);
+          setUltronMessages((prev) => [...prev, { role: 'assistant', content: cleanReply }]);
+          if (speakReply || voiceModeRef.current) speakJarvis(cleanReply);
+          succeeded = true;
+          break;
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          lastDetail = errJson?.error?.message || `HTTP ${res.status}`;
+        }
+      }
+
+      if (!succeeded) {
+        const errMsg = `Gemini API 接続エラー: ${lastDetail || 'モデル応答を取得できませんでした'}`;
+        setUltronMessages((prev) => [...prev, { role: 'assistant', content: errMsg }]);
+      }
+    } catch (err: any) {
+      const errMsg = `エラー詳細: ${err?.message || 'リクエスト処理中に例外が発生しました'}`;
+      setUltronMessages((prev) => [...prev, { role: 'assistant', content: errMsg }]);
     } finally {
       setUltronLoading(false);
     }
