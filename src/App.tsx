@@ -1359,46 +1359,56 @@ function CommunityBoard({
     ).trim();
     if (!activeKey) return null;
 
-    try {
-      const res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': activeKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: exactFullText }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: jarvisVoiceName,
+    // 映画のJARVISのような落ち着いた重厚な低音バリトン＋自然な人間らしい抑揚を指示
+    const styledPrompt = `以下の日本語を、映画のアイアンマンに登場するJARVIS（ジャービス）のような、落ち着いた重厚な低音の男性ボイスで、人間らしく自然な間と抑揚をつけて読み上げてください：\n${exactFullText}`;
+
+    const ttsModels = ['gemini-2.5-flash-preview-tts'];
+    for (const ttsModel of ttsModels) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': activeKey,
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: styledPrompt }] }],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: jarvisVoiceName || 'Fenrir',
+                    },
                   },
                 },
               },
-            },
-          }),
+            }),
+          }
+        );
+        if (!res.ok) {
+          console.warn('[JARVIS TTS]', ttsModel, res.status);
+          continue;
         }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inlineData?.data) return null;
+        const data = await res.json();
+        const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (!inlineData?.data) continue;
 
-      const binary = atob(inlineData.data);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const binary = atob(inlineData.data);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 
-      if (inlineData.mimeType && inlineData.mimeType.includes('wav')) {
-        return bytes.buffer;
+        if (inlineData.mimeType && inlineData.mimeType.includes('wav')) {
+          return bytes.buffer;
+        }
+        return pcm16ToWavArrayBuffer(bytes, 24000);
+      } catch (e) {
+        console.warn('[JARVIS TTS Error]', e);
       }
-      return pcm16ToWavArrayBuffer(bytes, 24000);
-    } catch {
-      return null;
     }
+    return null;
   };
 
   const playBrowserFallbackPromise = (fullText: string): Promise<void> => {
@@ -1409,12 +1419,14 @@ function CommunityBoard({
       }
       const utter = new SpeechSynthesisUtterance(fullText);
       utter.lang = 'ja-JP';
-      // 人間らしい自然な話速＋低いピッチ
-      utter.rate = 1.08;
-      utter.pitch = 0.72;
+      // ニューラル音声の自然な人間らしさを損なわない自然な速度とやや低めのピッチ
+      utter.rate = 1.05;
+      utter.pitch = 0.92;
       const voices = window.speechSynthesis.getVoices();
       const preferred =
-        voices.find((v) => v.lang.includes('ja') && (v.name.includes('Keita') || v.name.includes('Ichiro') || v.name.includes('Google'))) ||
+        voices.find((v) => v.lang.includes('ja') && v.name.includes('Keita') && v.name.includes('Natural')) ||
+        voices.find((v) => v.lang.includes('ja') && v.name.includes('Keita')) ||
+        voices.find((v) => v.lang.includes('ja') && v.name.includes('Natural')) ||
         voices.find((v) => v.lang.includes('ja'));
       if (preferred) utter.voice = preferred;
       utter.onend = () => resolve();
@@ -1455,25 +1467,31 @@ function CommunityBoard({
         await new Promise<void>((resolve) => {
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
-          // 人間らしい自然な話速(1.06)＋ピッチを低く重厚なバリトン(-260セント)に調整
-          source.playbackRate.value = 1.06;
+          // 声の明瞭さを保ったまま重厚なバリトンにする(-180セント＋低音シェルフ＋コンプレッサー)
+          source.playbackRate.value = 1.03;
           if (typeof source.detune !== 'undefined') {
-            source.detune.value = -260;
+            source.detune.value = -180;
           }
 
-          // 低音域の厚みを増し、高音の機械的なキンキン感を抑えて映画のJARVISのような声質にする
           const lowShelf = ctx.createBiquadFilter();
           lowShelf.type = 'lowshelf';
-          lowShelf.frequency.value = 160;
-          lowShelf.gain.value = 6.0;
+          lowShelf.frequency.value = 140;
+          lowShelf.gain.value = 5.5;
 
-          const highCut = ctx.createBiquadFilter();
-          highCut.type = 'lowpass';
-          highCut.frequency.value = 6800;
+          const presence = ctx.createBiquadFilter();
+          presence.type = 'peaking';
+          presence.frequency.value = 2600;
+          presence.Q.value = 1.2;
+          presence.gain.value = 2.5;
+
+          const compressor = ctx.createDynamicsCompressor();
+          compressor.threshold.value = -18;
+          compressor.ratio.value = 3;
 
           source.connect(lowShelf);
-          lowShelf.connect(highCut);
-          highCut.connect(ctx.destination);
+          lowShelf.connect(presence);
+          presence.connect(compressor);
+          compressor.connect(ctx.destination);
           activeAudioSourceRef.current = source;
           source.onended = () => {
             activeAudioSourceRef.current = null;
@@ -1624,51 +1642,76 @@ function CommunityBoard({
     }
   };
 
-  const resolveSmartExternalUrl = (userQuery: string, aiUrl?: string): { url: string; label: string } | null => {
+  const resolveSmartExternalUrl = (userQuery: string, aiUrl?: string): { url: string; label: string; embeddable?: boolean } | null => {
     const q = userQuery.trim();
-    // Amazon で商品・参考書を探す/開く指示
-    if (/amazon|アマゾン|参考書.*買|本.*探|徹底研究|過去問特訓/i.test(q) && /開|見せて|検索|探|買|amazon|アマゾン/i.test(q)) {
-      const cleaned = q
-        .replace(/(amazon|アマゾン|で|を|の|サイト|ページ|開いて|見せて|検索して|探して|ください|教えて)/gi, ' ')
+    // Amazon 検索
+    if (/amazon|アマゾン/i.test(q)) {
+      const keyword = q
+        .replace(/amazon|アマゾン/gi, '')
+        .replace(/(で|を|の|サイト|ページ|開いて|見せて|検索して|探して|ください|教えて|購入|買いたい)/g, ' ')
+        .replace(/[、。！!？?]/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim() || '大学編入 数学 徹底研究';
       return {
-        url: `https://www.amazon.co.jp/s?k=${encodeURIComponent(cleaned)}`,
-        label: `AMAZON SEARCH: ${cleaned}`,
+        url: `https://www.amazon.co.jp/s?k=${encodeURIComponent(keyword)}`,
+        label: `AMAZON // ${keyword}`,
+        embeddable: false,
       };
     }
-    // YouTube で解説動画を探す/開く指示
+    // YouTube 検索
     if (/youtube|ユーチューブ|動画/i.test(q)) {
-      const cleaned = q
-        .replace(/(youtube|ユーチューブ|動画|で|を|の|開いて|見せて|検索して|探して|ください)/gi, ' ')
+      const keyword = q
+        .replace(/youtube|ユーチューブ|動画/gi, '')
+        .replace(/(で|を|の|開いて|見せて|検索して|探して|ください)/g, ' ')
+        .replace(/[、。！!？?]/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim() || '大学編入 数学 解説';
       return {
-        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(cleaned)}`,
-        label: `YOUTUBE FEED: ${cleaned}`,
+        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(keyword)}`,
+        label: `YOUTUBE // ${keyword}`,
+        embeddable: false,
+      };
+    }
+    // Wikipedia / 用語解説をHUD内に直接表示
+    if (/wikipedia|ウィキペディア|wiki/i.test(q)) {
+      const keyword = q
+        .replace(/wikipedia|ウィキペディア|wiki/gi, '')
+        .replace(/(で|を|の|開いて|見せて|検索して|調べて|ください)/g, ' ')
+        .replace(/[、。！!？?]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || '高専';
+      return {
+        url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(keyword)}`,
+        label: `WIKIPEDIA // ${keyword}`,
+        embeddable: true,
       };
     }
     // 東北大学 編入公式
     if (/東北大/i.test(q) && /サイト|公式|要項|ホームページ|開|見せて/i.test(q)) {
       return {
         url: 'https://www.eng.tohoku.ac.jp/admission/transfer/',
-        label: 'TOHOKU UNIV. TRANSFER PORTAL',
+        label: 'TOHOKU UNIV. // TRANSFER ADMISSION',
+        embeddable: true,
       };
     }
-    // AIが有効な外部URLを返してきた場合
     if (aiUrl && /^https?:\/\//i.test(aiUrl)) {
       return {
         url: aiUrl,
         label: aiUrl.replace(/^https?:\/\//, '').split('/')[0].toUpperCase(),
+        embeddable: !/amazon|youtube|google/i.test(aiUrl),
       };
     }
-    // 「〜のサイトを開いて」「〜をググって/検索して」という汎用Web検索指示
-    if (/(サイト|ページ|ホームページ|url).*(開|見せて)|ググって|ウェブで検索|webで検索/i.test(q)) {
-      const cleaned = q
-        .replace(/(のサイト|サイト|ページ|ホームページ|を|開いて|見せて|ググって|ウェブで検索|webで検索|して|ください)/gi, ' ')
+    if (/(サイト|ページ|ホームページ).*(開|見せて)|ググって|検索して/i.test(q)) {
+      const keyword = q
+        .replace(/(のサイト|サイト|ページ|ホームページ|を|開いて|見せて|ググって|検索して|して|ください)/g, ' ')
+        .replace(/[、。！!？?]/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
-      if (cleaned) {
+      if (keyword) {
         return {
-          url: `https://www.google.com/search?q=${encodeURIComponent(cleaned)}`,
-          label: `WEB SEARCH: ${cleaned}`,
+          url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(keyword)}`,
+          label: `KNOWLEDGE // ${keyword}`,
+          embeddable: true,
         };
       }
     }
@@ -2773,7 +2816,7 @@ function CommunityBoard({
 
                 <div className="flex flex-col gap-3 lg:col-span-4">
                   {hudVisual ? (
-                    <div key={hudVisual.title + hudVisual.mode + JSON.stringify(hudVisual.items)} className="animate-hud-reveal max-h-[68vh] overflow-y-auto rounded-2xl border border-cyan-300/75 bg-slate-950/90 p-4 font-mono shadow-[0_0_40px_rgba(34,211,238,0.3)]">
+                    <div key={hudVisual.title + hudVisual.mode + (hudVisual.externalUrl || '')} className="animate-hud-reveal max-h-[70vh] overflow-y-auto rounded-2xl border border-cyan-300/75 bg-slate-950/92 p-4 font-mono shadow-[0_0_45px_rgba(34,211,238,0.32)]">
                       <div className="mb-3 flex items-start justify-between border-b border-cyan-400/30 pb-2.5">
                         <div>
                           <div className="flex items-center gap-2">
@@ -2793,16 +2836,15 @@ function CommunityBoard({
                         </button>
                       </div>
 
-                      {/* 外部サイト / Amazon / YouTube ポータル起動カード */}
+                      {/* 外部サイト起動＆ライブWebプレビュー（iframe対応サイトはHUD内に直接表示） */}
                       {hudVisual.externalUrl && (
-                        <div className="mb-3 rounded-xl border border-emerald-400/60 bg-gradient-to-r from-emerald-950/70 via-cyan-950/70 to-emerald-950/70 p-3 shadow-[0_0_20px_rgba(52,211,153,0.2)]">
-                          <div className="flex items-center justify-between gap-2">
+                        <div className="mb-3 overflow-hidden rounded-xl border border-emerald-400/60 bg-slate-900/90 shadow-[0_0_20px_rgba(52,211,153,0.2)]">
+                          <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-emerald-950/80 via-cyan-950/80 to-emerald-950/80 px-3 py-2">
                             <div className="min-w-0">
                               <div className="text-[10px] font-bold text-emerald-300">
-                                {hudVisual.autoOpened ? '✓ EXTERNAL PORTAL OPENED IN NEW TAB' : 'EXTERNAL TARGET READY'}
+                                {hudVisual.autoOpened ? '✓ EXTERNAL PORTAL LAUNCHED' : 'EXTERNAL PORTAL READY'}
                               </div>
                               <div className="truncate text-xs font-bold text-white">{hudVisual.externalLabel}</div>
-                              <div className="truncate text-[10px] text-cyan-300/75">{hudVisual.externalUrl}</div>
                             </div>
                             <a
                               href={hudVisual.externalUrl}
@@ -2810,24 +2852,34 @@ function CommunityBoard({
                               rel="noopener noreferrer"
                               className="shrink-0 rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow-[0_0_12px_rgba(52,211,153,0.6)] transition hover:bg-emerald-300"
                             >
-                              OPEN ↗
+                              別タブで開く ↗
                             </a>
                           </div>
+                          {!/amazon\.co\.jp|youtube\.com|google\.com/i.test(hudVisual.externalUrl) && (
+                            <div className="relative h-56 w-full border-t border-emerald-400/30 bg-white">
+                              <iframe
+                                src={hudVisual.externalUrl}
+                                title={hudVisual.externalLabel || 'External Preview'}
+                                className="h-full w-full border-0"
+                                sandbox="allow-same-origin allow-scripts allow-popups"
+                              />
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      {/* FORMULA MODE: 大型ホログラム数式・核心ディスプレイ */}
+                      {/* FORMULA MODE: ホログラム数式ボード */}
                       {hudVisual.highlightFormula && (
-                        <div className={`mb-3 rounded-xl border px-3 py-2.5 text-center font-bold shadow-[inset_0_0_18px_rgba(251,191,36,0.18)] ${
+                        <div className={`mb-3 rounded-xl border px-3 py-2.5 text-center font-bold shadow-[inset_0_0_18px_rgba(34,211,238,0.18)] ${
                           hudVisual.mode === 'formula'
                             ? 'border-cyan-300 bg-cyan-500/15 text-sm text-cyan-100'
                             : 'border-amber-400/50 bg-amber-500/10 text-xs text-amber-200'
                         }`}>
-                          {hudVisual.mode === 'formula' ? `[ CORE EQUATION ] ${hudVisual.highlightFormula}` : `⚡ ${hudVisual.highlightFormula}`}
+                          {hudVisual.mode === 'formula' ? `[ EQUATION ] ${hudVisual.highlightFormula}` : `⚡ ${hudVisual.highlightFormula}`}
                         </div>
                       )}
 
-                      {/* COMPARISON MODE: 左右2カラム対比カード */}
+                      {/* COMPARISON MODE: 左右2カラム比較カード */}
                       {hudVisual.mode === 'comparison' ? (
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                           {hudVisual.items.map((item, i) => (
@@ -2853,7 +2905,7 @@ function CommunityBoard({
                           ))}
                         </div>
                       ) : (
-                        /* ROADMAP / WEB_PORTAL / FORMULA: 縦タイムライン＆ステップノード表示 */
+                        /* ROADMAP / WEB_PORTAL / FORMULA: ステップノード＋ビジュアル図 */
                         <div className="relative space-y-2.5 pl-4 before:absolute before:top-2 before:bottom-2 before:left-1.5 before:w-0.5 before:bg-gradient-to-b before:from-cyan-400 before:via-amber-400 before:to-emerald-400">
                           {hudVisual.items.map((item, i) => (
                             <div
@@ -2864,7 +2916,7 @@ function CommunityBoard({
                               <span className="absolute top-3.5 -left-[13px] h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-cyan-300 shadow-[0_0_8px_#22d3ee]" />
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[10px] font-bold tracking-wider text-cyan-400">
-                                  STEP 0{i + 1} // {item.label}
+                                  0{i + 1} // {item.label}
                                 </span>
                                 <span className="rounded bg-slate-900/90 px-2 py-0.5 font-bold text-amber-300">{item.value}</span>
                               </div>
