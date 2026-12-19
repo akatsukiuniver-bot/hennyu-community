@@ -1422,7 +1422,11 @@ function CommunityBoard({
       // ニューラル音声の自然な人間らしさを損なわない自然な速度とやや低めのピッチ
       utter.rate = 1.05;
       utter.pitch = 0.92;
-      const voices = window.speechSynthesis.getVoices();
+      let voices = window.speechSynthesis.getVoices();
+      if (!voices.length) {
+        window.speechSynthesis.onvoiceschanged = () => {};
+        voices = window.speechSynthesis.getVoices();
+      }
       const preferred =
         voices.find((v) => v.lang.includes('ja') && v.name.includes('Keita') && v.name.includes('Natural')) ||
         voices.find((v) => v.lang.includes('ja') && v.name.includes('Keita')) ||
@@ -1519,23 +1523,18 @@ function CommunityBoard({
   };
 
   const executeVoiceCommand = (spoken: string): string | null => {
-    const t = spoken.trim();
-    if (t.includes('PDF') || t.includes('ピーディーエフ') || t.includes('過去問だけ')) {
-      setOnlyWithPdf(true);
-      return '了解しました。PDF資料が添付された投稿のみに絞り込みました。';
+    // 画面遷移やカメラON/OFFの純粋なUI操作のみローカル処理し、それ以外はすべて賢いJARVIS(askUltron)へ直通させる
+    if (/カメラ.*(オン|起動|つけ)|光学センサー.*起動/.test(spoken)) {
+      toggleJarvisCamera(true);
+      return '光学センサーを起動しました。カメラに映した資料や数式を解析できます。';
     }
-    if (t.includes('絞り込み解除') || t.includes('すべて表示') || t.includes('リセット')) {
-      setOnlyWithPdf(false);
-      setSearchQuery('');
-      return 'フィルタを解除し、すべての投稿を表示しました。';
+    if (/カメラ.*(オフ|停止|消して|閉じ)/.test(spoken)) {
+      toggleJarvisCamera(false);
+      return '光学センサーをスタンバイに戻しました。';
     }
-    const searchMatch = t.match(/(.+?)(?:を|の)?(?:検索|探して|調べて)/);
-    if (searchMatch && searchMatch[1]) {
-      const kw = searchMatch[1].replace(/^(えーと|あの|じゃあ)/, '').trim();
-      if (kw.length >= 2 && kw.length <= 20) {
-        setSearchQuery(kw);
-        return `「${kw}」でコミュニティ内の投稿を検索しました。`;
-      }
+    if (/ハッド.*(閉じ|終了)|全画面.*終了/.test(spoken)) {
+      setHudFullscreen(false);
+      return 'ホログラムHUDを終了します。';
     }
     return null;
   };
@@ -2627,7 +2626,7 @@ function CommunityBoard({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-black tracking-[0.25em] text-cyan-300">J.A.R.V.I.S. // OPEN ULTRON</span>
-                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">HOLOGRAPHIC HUD v3</span>
+                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">HOLOGRAPHIC HUD v4</span>
                     </div>
                     <p className="font-mono text-[11px] text-cyan-400/80">
                       {isSpeaking ? 'AUDIO OUTPUT STREAMING...' : isListening ? 'ACOUSTIC SENSOR LISTENING...' : ultronLoading ? 'NEURAL CORE COMPUTING...' : 'SYSTEM ONLINE // READY FOR VOICE COMMAND'}
