@@ -1,39 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Clock3,
-  Download,
-  ExternalLink,
-  FileText,
-  Flame,
-  GraduationCap,
-  Languages,
-  Link2,
-  LoaderCircle,
-  LogOut,
-  MessageCircle,
-  Mic,
-  Newspaper,
-  Paperclip,
-  PenTool,
-  RefreshCw,
-  School,
-  Search,
-  Send,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-  ThumbsUp,
-  Trash2,
-  TrendingUp,
-  Users,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { ArrowUpRight, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, FileText, Flame, GraduationCap, Languages, Link2, LoaderCircle, LogOut, MessageCircle, Mic, Newspaper, Paperclip, PenTool, RefreshCw, School, Search, Send, ShieldCheck, Smartphone, Sparkles, ThumbsUp, Trash2, TrendingUp, Users, Volume2, X, Bookmark, Sun, Moon } from 'lucide-react';
 import {
   COMMUNITY_CATEGORIES,
   PDF_MAX_BYTES,
@@ -1145,6 +1111,19 @@ function RichFeatureVisual({ step }: { step: number }) {
     </div>
   );
 }
+function useAutoTimeTheme(darkStartHour = 18, lightStartHour = 6) {
+  const check = () => { const h = new Date().getHours(); return h >= darkStartHour || h < lightStartHour; };
+  const [isDark, setIsDark] = useState(check);
+  useEffect(() => {
+    const sync = () => setIsDark(check());
+    const t = window.setInterval(sync, 60000);
+    const v = () => { if (document.visibilityState === 'visible') sync(); };
+    document.addEventListener('visibilitychange', v);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', v); };
+  }, [darkStartHour, lightStartHour]);
+  return isDark;
+}
+
 function CommunityBoard({
   session,
   onSessionChange,
@@ -1158,7 +1137,27 @@ function CommunityBoard({
   const [memberCount, setMemberCount] = useState(1);
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<'all' | CommunityCategory>('all');
+  const autoIsDark = useAutoTimeTheme(18, 6);
+  const [themePref, setThemePref] = useState<'auto' | 'light' | 'dark'>(() => {
+    try { const s = localStorage.getItem('hennyu_community_theme_pref_v1'); if (s === 'light' || s === 'dark' || s === 'auto') return s; } catch {}
+    return 'auto';
+  });
+  const isDark = themePref === 'auto' ? autoIsDark : themePref === 'dark';
+  const cycleThemePref = () => setThemePref(p => {
+    const n = p === 'auto' ? (autoIsDark ? 'light' : 'dark') : p === 'dark' ? 'light' : 'auto';
+    try { localStorage.setItem('hennyu_community_theme_pref_v1', n); } catch {}
+    return n;
+  });
+  const [savedIds, setSavedIds] = useState<string[]>(() => {
+    try { const r = localStorage.getItem('hennyu_community_saved_posts_v1'); const p = r ? JSON.parse(r) : []; return Array.isArray(p) ? p : []; } catch { return []; }
+  });
+  const toggleSavePost = (id: string) => setSavedIds(p => {
+    const n = p.includes(id) ? p.filter(x => x !== id) : [id, ...p];
+    try { localStorage.setItem('hennyu_community_saved_posts_v1', JSON.stringify(n)); } catch {}
+    return n;
+  });
+  const [onlyWithPdf, setOnlyWithPdf] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<'all' | 'saved' | 'mine' | CommunityCategory>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'popular'>('newest');
   const [searchQuery, setSearchQuery] = useState('');
   const [composerOpen, setComposerOpen] = useState(true);
@@ -1196,7 +1195,7 @@ function CommunityBoard({
     const query = searchQuery.trim().toLowerCase();
     const filtered = posts.filter((post) => {
       if (selectedCategory !== 'all' && (post.category || 'general') !== selectedCategory) return false;
-      if (!query) return true;
+      if (onlyWithPdf && !post.attachmentPdfUrl) return false; if (!query) return true;
       const haystack = [
         post.title,
         post.body,
@@ -1215,7 +1214,7 @@ function CommunityBoard({
       }
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [posts, searchQuery, selectedCategory, sortBy]);
+  }, [posts, searchQuery, selectedCategory, sortBy, savedIds, onlyWithPdf, session]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: posts.length };
@@ -1349,13 +1348,13 @@ function CommunityBoard({
     setConfirmState(null);
   };
 
-  const cardClass = 'rounded-2xl bg-white shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.06]';
-  const composerInputClass = `w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 sm:text-sm ${focusRing}`;
+  const cardClass = isDark ? 'rounded-2xl bg-slate-900/95 text-slate-100 shadow-lg shadow-black/30 ring-1 ring-slate-800' : 'rounded-2xl bg-white shadow-sm shadow-slate-900/[0.04] ring-1 ring-slate-900/[0.06]';
+  const composerInputClass = isDark ? `w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-base text-slate-100 placeholder:text-slate-400 sm:text-sm ${focusRing}` : `w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 sm:text-sm ${focusRing}`;
 
   return (
     <div
       style={{ fontFamily: FONT_FAMILY }}
-      className={`min-h-screen bg-gradient-to-b from-slate-200/70 via-slate-50 to-slate-50 ${baseTextClass}`}
+      className={isDark ? 'min-h-screen bg-slate-950 text-slate-100 transition-colors duration-300' : `min-h-screen bg-gradient-to-b from-slate-200/70 via-slate-50 to-slate-50 transition-colors duration-300 ${baseTextClass}`}
     >
       <header className="sticky top-0 z-20 border-b border-white/10 bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white shadow-lg shadow-slate-950/20 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 lg:px-6">
@@ -1369,6 +1368,7 @@ function CommunityBoard({
               {session.isDemo ? ' ・ プレビュー' : ''}
             </p>
           </div>
+          <button type="button" onClick={cycleThemePref} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-semibold text-slate-100 ring-1 ring-white/15 transition hover:bg-white/20">{isDark ? <Moon size={15} className="text-cyan-300" /> : <Sun size={15} className="text-amber-300" />}<span className="hidden sm:inline">{themePref === 'auto' ? (isDark ? '夜・自動' : '昼・自動') : isDark ? 'ダーク' : 'ライト'}</span></button>
           <button
             type="button"
             onClick={() => {
@@ -1397,7 +1397,7 @@ function CommunityBoard({
             <p className="text-xs font-semibold tracking-wide text-slate-500">参加メンバー</p>
             <p className="mt-1.5 flex items-end gap-1.5">
               <Users size={18} className="mb-1.5 text-indigo-600" />
-              <span className="text-3xl font-bold leading-none text-slate-900">{memberCount}</span>
+              <span className={`text-3xl font-bold leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>{memberCount}</span>
               <span className="mb-0.5 text-sm text-slate-500">人</span>
             </p>
             <p className="mt-2.5 text-xs leading-6 text-slate-500">同じ学校ドメインの登録者だけがこのルームを閲覧できます。</p>
@@ -1406,17 +1406,13 @@ function CommunityBoard({
           <section className={`${cardClass} p-3`}>
             <p className="px-2 pb-2 text-xs font-semibold tracking-wide text-slate-500">カテゴリ</p>
             <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0">
-              <CategoryButton
-                active={selectedCategory === 'all'}
-                label="すべて"
-                count={categoryCounts.all}
-                onClick={() => setSelectedCategory('all')}
-              />
+              <CategoryButton isDark={isDark} active={selectedCategory === 'all'} label="すべて" count={categoryCounts.all} onClick={() => setSelectedCategory('all')} />
+              <CategoryButton isDark={isDark} active={selectedCategory === 'saved'} label="保存済み" count={savedIds.length} icon={<Bookmark size={15} />} onClick={() => setSelectedCategory('saved')} />
+              <CategoryButton isDark={isDark} active={selectedCategory === 'mine'} label="自分の投稿" count={posts.filter(p => isMyContent(p.userId, p.authorNickname, session, Boolean(p.isSeed || p.id.startsWith('seed_')))).length} onClick={() => setSelectedCategory('mine')} />
               {COMMUNITY_CATEGORIES.map((category) => {
                 const Icon = CATEGORY_ICONS[category.id];
                 return (
-                  <CategoryButton
-                    key={category.id}
+                  <CategoryButton isDark={isDark} key={category.id}
                     active={selectedCategory === category.id}
                     label={category.label}
                     count={categoryCounts[category.id] || 0}
@@ -1458,9 +1454,9 @@ function CommunityBoard({
           {editingProfile && (
             <section className={`${cardClass} p-4 ring-indigo-500/30`}>
               <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="表示名" value={editNickname} onChange={setEditNickname} />
-                <Field label="学科・学年" value={editDept} onChange={setEditDept} />
-                <Field label="志望校" value={editTarget} onChange={setEditTarget} />
+                <Field isDark={isDark} label="表示名" value={editNickname} onChange={setEditNickname} />
+                <Field isDark={isDark} label="学科・学年" value={editDept} onChange={setEditDept} />
+                <Field isDark={isDark} label="志望校" value={editTarget} onChange={setEditTarget} />
               </div>
               <div className="mt-3 flex gap-2">
                 <button
@@ -1497,10 +1493,9 @@ function CommunityBoard({
                   </button>
                 )}
               </label>
-              <div className="flex rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200">
-                <SortButton active={sortBy === 'newest'} onClick={() => setSortBy('newest')} icon={<Clock3 size={14} />} label="新着" />
-                <SortButton active={sortBy === 'popular'} onClick={() => setSortBy('popular')} icon={<Flame size={14} />} label="人気" />
-              </div>
+              <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setOnlyWithPdf(v => !v)} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ring-1 transition ${onlyWithPdf ? 'bg-rose-600 text-white ring-rose-600' : isDark ? 'bg-slate-800 text-slate-300 ring-slate-700' : 'bg-slate-50 text-slate-600 ring-slate-200'}`}><FileText size={13} />PDFあり</button><div className={`flex rounded-xl p-1 ring-1 ${isDark ? 'bg-slate-800 ring-slate-700' : 'bg-slate-100 ring-slate-200'}`}>
+                <SortButton isDark={isDark} active={sortBy === 'newest'} onClick={() => setSortBy('newest')} icon={<Clock3 size={14} />} label="新着" />
+                <SortButton isDark={isDark} active={sortBy === 'popular'} onClick={() => setSortBy('popular')} icon={<Flame size={14} />} label="人気" /></div></div>
             </div>
           </section>
 
@@ -1643,8 +1638,8 @@ function CommunityBoard({
                       )}
                     </div>
                   </div>
-                  <h3 className="mt-3.5 text-[1.05rem] font-bold leading-[1.7] tracking-[0.02em] text-slate-900 sm:text-lg">{post.title}</h3>
-                  <p className="mt-2 whitespace-pre-wrap text-[0.9375rem] leading-[1.9] tracking-[0.02em] text-slate-700">{post.body}</p>
+                  <h3 className={`mt-3.5 text-[1.05rem] font-bold leading-[1.7] tracking-[0.02em] sm:text-lg ${isDark ? 'text-white' : 'text-slate-900'}`}>{post.title}</h3>
+                  <p className={`mt-2 whitespace-pre-wrap text-[0.9375rem] leading-[1.9] tracking-[0.02em] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{post.body}</p>
                   {(post.attachmentUrl || post.attachmentPdfUrl) && (
                     <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                       {post.attachmentUrl && (
@@ -1680,14 +1675,14 @@ function CommunityBoard({
                       {(post.authorNickname || '?').slice(0, 1)}
                     </span>
                     <div className="min-w-0 flex-1 text-xs leading-5 text-slate-500">
-                      <p className="truncate font-semibold text-slate-800">{post.authorNickname}</p>
+                      <p className={`truncate font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{post.authorNickname}</p>
                       <p className="truncate">
                         {post.authorBadge}
                         <span className="mx-1.5 text-slate-300">/</span>
                         {formatRelativeTime(post.createdAt)}
                       </p>
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 gap-2"><button type="button" onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-semibold transition ${savedIds.includes(post.id) ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40' : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}><Bookmark size={13} />{savedIds.includes(post.id) ? '保存済' : '保存'}</button>
                       <button
                         type="button"
                         onClick={() => void toggleLike(post.id)}
@@ -1862,19 +1857,7 @@ function CommunityBoard({
   );
 }
 
-function CategoryButton({
-  active,
-  label,
-  count,
-  onClick,
-  icon,
-}: {
-  active: boolean;
-  label: string;
-  count: number;
-  onClick: () => void;
-  icon?: ReactNode;
-}) {
+function CategoryButton({ active, label, count, onClick, icon, isDark = false }: { active: boolean; label: string; count: number; onClick: () => void; icon?: ReactNode; isDark?: boolean }) {
   return (
     <button
       type="button"
@@ -1882,7 +1865,7 @@ function CategoryButton({
       className={`flex shrink-0 items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition lg:w-full ${
         active
           ? 'bg-gradient-to-r from-slate-900 to-indigo-800 text-white shadow-sm shadow-indigo-900/20'
-          : 'text-slate-700 hover:bg-slate-100'
+          : isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100'
       }`}
     >
       <span className="inline-flex items-center gap-2 font-medium">
@@ -1900,23 +1883,19 @@ function CategoryButton({
   );
 }
 
-function SortButton({
-  active,
-  onClick,
-  icon,
-  label,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: ReactNode;
-  label: string;
-}) {
+function SortButton({ active, onClick, icon, label, isDark = false }: { active: boolean; onClick: () => void; icon: ReactNode; label: string; isDark?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition sm:flex-none ${
-        active ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-700'
+      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+        active
+          ? isDark
+            ? 'bg-slate-700 text-white shadow-sm'
+            : 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200'
+          : isDark
+            ? 'text-slate-400 hover:text-slate-200'
+            : 'text-slate-500 hover:text-slate-700'
       }`}
     >
       {icon}
@@ -1925,14 +1904,16 @@ function SortButton({
   );
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function Field({ label, value, onChange, isDark = false }: { label: string; value: string; onChange: (value: string) => void; isDark?: boolean }) {
   return (
-    <label className="block text-xs font-semibold text-slate-500">
+    <label className={`block text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
       {label}
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={`mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm ${focusRing}`}
+        className={`mt-1 w-full rounded-xl border px-3.5 py-2.5 text-base sm:text-sm ${
+          isDark ? 'border-slate-700 bg-slate-800 text-slate-100' : 'border-slate-200 bg-white text-slate-900'
+        } ${focusRing}`}
       />
     </label>
   );
