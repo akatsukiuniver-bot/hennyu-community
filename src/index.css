@@ -115,3 +115,14 @@ select {
 .animate-eq-2 { animation: eq-bounce 0.42s ease-in-out 0.12s infinite; }
 .animate-eq-3 { animation: eq-bounce 0.62s ease-in-out 0.24s infinite; }
 .animate-eq-4 { animation: eq-bounce 0.48s ease-in-out 0.08s infinite; }
+
+@keyframes hud-bar-grow {
+  0% { transform: scaleX(0); opacity: 0.4; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+@keyframes hud-stagger-in {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.animate-hud-bar { transform-origin: left; animation: hud-bar-grow 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-hud-item { opacity: 0; animation: hud-stagger-in 0.35s ease-out forwards; }

@@ -1201,9 +1201,11 @@ function CommunityBoard({
   const [hudVisual, setHudVisual] = useState<{
     title: string;
     subtitle?: string;
+    badge?: string;
     type: 'schedule' | 'formula' | 'archive' | 'metrics';
-    items: Array<{ label: string; value: string; accent?: string }>;
+    items: Array<{ label: string; value: string; percent?: number; note?: string; accent?: string }>;
     highlightFormula?: string;
+    followUpPrompts?: string[];
     matchedPosts?: Array<{ id: string; title: string; category: string; pdf?: string }>;
   } | null>(null);
   const speechQueueRef = useRef<string[]>([]);
@@ -1212,6 +1214,8 @@ function CommunityBoard({
   const activeAudioCtxRef = useRef<AudioContext | null>(null);
   const activeAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const ttsGenerationIdRef = useRef(0);
+  const [activeSpokenText, setActiveSpokenText] = useState<string>('');
+  void activeSpokenText;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -1299,16 +1303,8 @@ function CommunityBoard({
 
   const normalizeJapaneseForSpeech = (raw: string): string => {
     return raw
-      .replace(/```[sS]*?```/g, '')
+      .replace(/```[\s\S]*?```/g, '')
       .replace(/[*#>`-・■【】「」『』（）()]/g, ' ')
-      .replace(/TOEIC/gi, 'トーイック')
-      .replace(/TOEFL/gi, 'トーフル')
-      .replace(/PDF/gi, 'ピーディーエフ')
-      .replace(/HUD/gi, 'ハッド')
-      .replace(/AI/gi, 'エーアイ')
-      .replace(/5S/g, '5エス')
-      .replace(/4S/g, '4エス')
-      .replace(/3S/g, '3エス')
       .replace(/\s+/g, ' ')
       .trim();
   };
@@ -1318,6 +1314,7 @@ function CommunityBoard({
     speechQueueRef.current = [];
     ttsAudioPromiseQueueRef.current = [];
     isQueueSpeakingRef.current = false;
+    setActiveSpokenText('');
     try {
       activeAudioSourceRef.current?.stop();
       activeAudioSourceRef.current = null;
@@ -1351,7 +1348,7 @@ function CommunityBoard({
     return buffer;
   };
 
-  const fetchCinematicVoiceBuffer = async (sentence: string): Promise<ArrayBuffer | null> => {
+  const fetchCinematicVoiceBuffer = async (exactFullText: string): Promise<ArrayBuffer | null> => {
     const activeKey = (
       geminiApiKey ||
       (typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '' : '')
@@ -1368,7 +1365,7 @@ function CommunityBoard({
             'x-goog-api-key': activeKey,
           },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: `落ち着きのある知的な英国執事風の低音ボイスで、明瞭かつ自然な日本語で話してください: ${sentence}` }] }],
+            contents: [{ parts: [{ text: exactFullText }] }],
             generationConfig: {
               responseModalities: ['AUDIO'],
               speechConfig: {
@@ -1400,19 +1397,19 @@ function CommunityBoard({
     }
   };
 
-  const playBrowserFallbackPromise = (sentence: string): Promise<void> => {
+  const playBrowserFallbackPromise = (fullText: string): Promise<void> => {
     return new Promise((resolve) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         resolve();
         return;
       }
-      const utter = new SpeechSynthesisUtterance(sentence);
+      const utter = new SpeechSynthesisUtterance(fullText);
       utter.lang = 'ja-JP';
-      utter.rate = 1.12;
-      utter.pitch = 0.82;
+      utter.rate = 1.38;
+      utter.pitch = 0.92;
       const voices = window.speechSynthesis.getVoices();
       const preferred =
-        voices.find((v) => v.lang.includes('ja') && (v.name.includes('Keita') || v.name.includes('Ichiro') || v.name.includes('Microsoft'))) ||
+        voices.find((v) => v.lang.includes('ja') && (v.name.includes('Keita') || v.name.includes('Ichiro') || v.name.includes('Google'))) ||
         voices.find((v) => v.lang.includes('ja'));
       if (preferred) utter.voice = preferred;
       utter.onend = () => resolve();
@@ -1421,34 +1418,23 @@ function CommunityBoard({
     });
   };
 
-  const pumpSpeechQueue = async () => {
-    if (voiceMuted) {
-      ttsAudioPromiseQueueRef.current = [];
-      speechQueueRef.current = [];
-      isQueueSpeakingRef.current = false;
-      setIsSpeaking(false);
+  // 単語飛びを防ぐため、文章全体を1本の滑らかな音声ストリームとして高速再生
+  const speakJarvis = async (text: string) => {
+    const cleanFull = normalizeJapaneseForSpeech(text);
+    if (!cleanFull || voiceMuted) {
       if (voiceModeRef.current) startJarvisListening();
       return;
     }
-    if (isQueueSpeakingRef.current) return;
 
-    const nextPromise = ttsAudioPromiseQueueRef.current.shift();
-    const nextText = speechQueueRef.current.shift();
-    if (!nextPromise || !nextText) {
-      setIsSpeaking(false);
-      if (voiceModeRef.current) {
-        setTimeout(() => startJarvisListening(), 120);
-      }
-      return;
-    }
-
+    stopAllJarvisAudio();
     const genId = ttsGenerationIdRef.current;
     isQueueSpeakingRef.current = true;
     setIsSpeaking(true);
+    setActiveSpokenText(cleanFull);
     try { recognitionRef.current?.stop(); } catch {}
 
     try {
-      const wavBuffer = await nextPromise;
+      const wavBuffer = await fetchCinematicVoiceBuffer(cleanFull);
       if (genId !== ttsGenerationIdRef.current) return;
 
       if (wavBuffer) {
@@ -1465,11 +1451,13 @@ function CommunityBoard({
         await new Promise<void>((resolve) => {
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
-          // わずかに低音を引き締めてコックピットの存在感を出す
+          // テンポ良く軽快に話すため再生速度を1.26倍に設定
+          source.playbackRate.value = 1.26;
+
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowshelf';
           filter.frequency.value = 180;
-          filter.gain.value = 3.5;
+          filter.gain.value = 3.0;
 
           source.connect(filter);
           filter.connect(ctx.destination);
@@ -1481,41 +1469,21 @@ function CommunityBoard({
           source.start(0);
         });
       } else {
-        await playBrowserFallbackPromise(nextText);
+        await playBrowserFallbackPromise(cleanFull);
       }
     } catch {
       if (genId === ttsGenerationIdRef.current) {
-        await playBrowserFallbackPromise(nextText);
+        await playBrowserFallbackPromise(cleanFull);
       }
     }
 
     if (genId === ttsGenerationIdRef.current) {
       isQueueSpeakingRef.current = false;
-      pumpSpeechQueue();
-    }
-  };
-
-  const enqueueJarvisSentence = (sentence: string) => {
-    const clean = normalizeJapaneseForSpeech(sentence);
-    if (!clean || clean.length < 2) return;
-    // テキスト到着と同時にバックグラウンドで音声合成を並列スタート（待ち時間を隠蔽）
-    speechQueueRef.current.push(clean);
-    ttsAudioPromiseQueueRef.current.push(fetchCinematicVoiceBuffer(clean));
-    pumpSpeechQueue();
-  };
-
-  const speakJarvis = (text: string) => {
-    if (voiceMuted) {
-      if (voiceModeRef.current) startJarvisListening();
-      return;
-    }
-    stopAllJarvisAudio();
-    const sentences = text
-      .split(/(?<=[。！？\n])/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    for (const s of sentences) {
-      enqueueJarvisSentence(s);
+      setActiveSpokenText('');
+      setIsSpeaking(false);
+      if (voiceModeRef.current) {
+        setTimeout(() => startJarvisListening(), 100);
+      }
     }
   };
 
@@ -1660,7 +1628,7 @@ function CommunityBoard({
     ).trim();
 
     if (!activeKey) {
-      const msg = 'AI APIキーが未設定です。キー設定からGemini APIキーを入力してください。';
+      const msg = 'APIキーがまだ設定されていないようです。右上のキー設定からGemini APIキーを入れてみてくださいね。';
       setUltronMessages((prev) => [...prev, { role: 'assistant', content: msg }]);
       if (speakReply || voiceModeRef.current) speakJarvis(msg);
       setUltronLoading(false);
@@ -1679,21 +1647,20 @@ function CommunityBoard({
       const isVoiceOrHud = speakReply || voiceModeRef.current || hudFullscreen;
 
       const systemPrompt = [
-        'あなたはアイアンマンの人工知能J.A.R.V.I.S.（ジャービス）をモデルにした、舞鶴高専の大学編入専属アシスタントです。',
-        '【話し方の厳格ルール】常に品格のある落ち着いた敬語（「〜でございます」「〜をお勧めいたします」「〜いたしましょうか」）で話してください。タメ口（「〜だな」「〜くれ」「〜しよう」）は絶対に使用しないでください。ユーザーのことは「あき様」と呼んでください。',
-        `ユーザー: ${session?.nickname || 'あき'} / 学科: ${editDept || '5S'} / 志望校: ${editTarget || '東北大学'}`,
+        'あなたは舞鶴高専の大学編入をサポートするスマートAI相棒「JARVIS（ジャービス）」です。',
+        '【話し方】堅苦しすぎる執事口調（「〜でございます」「〜お申し付けください」）はやめて、トニー・スタークの頼れる相棒のように、親しみやすく爽やかな敬語（「あきさん、了解です！」「〜を組んでみましたよ」「次はどこを攻めましょうか？」）でテンポよく話してください。',
+        `ユーザー: ${session?.nickname || 'あき'}さん / 学科: ${editDept || '5S'} / 志望校: ${editTarget || '東北大学'}`,
         boardSummary ? `掲示板データ:\n${boardSummary}` : '',
         activeCtx ? `選択中の投稿:\n${activeCtx}` : '',
         '',
-        '【最重要：会話テンポとホログラム資料投影ルール】',
+        '【発話とホログラム資料の厳格ルール】',
         isVoiceOrHud
-          ? '- 音声会話中です。最初の2〜3文（合計90〜130文字以内）で簡潔かつ自然な話し言葉で答え、箇条書きや記号は使わないでください。'
-          : '- 簡潔かつ核心を突いた日本語で答えてください。',
-        '- ユーザーが予定・勉強計画・過去問・科目対策・公式・資料について質問した場合、必ず応答の最後に以下のホログラム投影JSONブロックを1つ出力し、画面右側に資料を瞬時投影してください：',
+          ? '- 音声会話中です。主語と述語がしっかり繋がった自然な日本語2〜3文（合計80〜120文字）で話してください。英語略語は使わず「トーイック」「ピーディーエフ」のように日本語で書いてください。'
+          : '- 簡潔で親しみやすい日本語で答えてください。',
+        '- どんな質問でも、会話の最後に必ず以下のリッチ・ホログラム資料JSONを1つ出力してください。単なる箇条書きではなく、重要度パーセンテージ（percent: 0〜100）、補足メモ（note）、次に深掘りできる質問ボタン（followUpPrompts）を必ず含めて立体的な資料にしてください：',
         '```hud',
-        '{"title":"資料タイトル","subtitle":"サブタイトル","type":"schedule","highlightFormula":"必要なら数式や重要ポイント","items":[{"label":"項目1","value":"内容1","accent":"cyan"},{"label":"項目2","value":"内容2","accent":"amber"}]}',
+        '{"title":"資料のメインタイトル","subtitle":"カテゴリー・分析ラベル","badge":"PRIORITY DATA","type":"metrics","highlightFormula":"核心ポイントや重要公式（1行）","items":[{"label":"項目名1","value":"具体的な数値や内容","percent":85,"note":"実践アドバイスや理由","accent":"cyan"},{"label":"項目名2","value":"具体的な数値や内容","percent":65,"note":"実践アドバイスや理由","accent":"amber"},{"label":"項目名3","value":"具体的な数値や内容","percent":50,"note":"実践アドバイスや理由","accent":"emerald"}],"followUpPrompts":["さらに詳しく深掘りする質問1","別の角度から聞く質問2"]}',
         '```',
-        '- 掲示板の投稿検索やフィルタ操作が必要な場合は ```action {"type":"search_posts","query":"キーワード"} ``` も併記可。',
       ]
         .filter(Boolean)
         .join('\n');
@@ -1723,8 +1690,8 @@ function CommunityBoard({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents,
             generationConfig: {
-              temperature: 0.6,
-              maxOutputTokens: 700,
+              temperature: 0.65,
+              maxOutputTokens: 850,
             },
           }),
         }
@@ -1741,7 +1708,6 @@ function CommunityBoard({
       const decoder = new TextDecoder('utf-8');
       let sseBuffer = '';
       let fullRawText = '';
-      let spokenCursor = 0;
       const shouldSpeak = speakReply || voiceModeRef.current;
 
       while (true) {
@@ -1764,30 +1730,23 @@ function CommunityBoard({
             const visiblePart = fullRawText.split('```')[0].trim();
             setUltronMessages((prev) => {
               const copy = [...prev];
-              copy[copy.length - 1] = { role: 'assistant', content: visiblePart || '解析中...' };
+              copy[copy.length - 1] = { role: 'assistant', content: visiblePart || '解析しています...' };
               return copy;
             });
-
-            if (shouldSpeak && visiblePart.length > spokenCursor) {
-              const unspoken = visiblePart.slice(spokenCursor);
-              const match = unspoken.match(/^([^。！？\n]+[。！？\n])/);
-              if (match) {
-                enqueueJarvisSentence(match[1]);
-                spokenCursor += match[1].length;
-              }
-            }
           } catch {}
         }
       }
 
-      const finalCleanText = fullRawText.replace(/```(hud|action)[\s\S]*?```/g, '').trim() || '了解しました。';
+      const finalCleanText = fullRawText.replace(/```(hud|action)[\s\S]*?```/g, '').trim() || '了解しました！';
       setUltronMessages((prev) => {
         const copy = [...prev];
         copy[copy.length - 1] = { role: 'assistant', content: finalCleanText };
         return copy;
       });
-      if (shouldSpeak && finalCleanText.length > spokenCursor) {
-        enqueueJarvisSentence(finalCleanText.slice(spokenCursor));
+
+      // 単語飛びを防ぐため、完成した自然な文章を一括でスピーディに読み上げ
+      if (shouldSpeak) {
+        speakJarvis(finalCleanText);
       }
 
       const hudMatch = fullRawText.match(/```hud\s*([\s\S]*?)```/);
@@ -1810,11 +1769,13 @@ function CommunityBoard({
                   }))
               : [];
           setHudVisual({
-            title: parsedHud.title || 'TACTICAL DATA',
-            subtitle: parsedHud.subtitle || 'REAL-TIME PROJECTION',
+            title: parsedHud.title || 'TACTICAL ANALYSIS',
+            subtitle: parsedHud.subtitle || 'HOLOGRAPHIC BRIEFING',
+            badge: parsedHud.badge || 'LIVE DATA',
             type: parsedHud.type || 'metrics',
             highlightFormula: parsedHud.highlightFormula,
             items: Array.isArray(parsedHud.items) ? parsedHud.items : [],
+            followUpPrompts: Array.isArray(parsedHud.followUpPrompts) ? parsedHud.followUpPrompts : [],
             matchedPosts: related,
           });
           playJarvisChime();
@@ -1830,7 +1791,7 @@ function CommunityBoard({
 
       if (capturedImg) setScanResultLabel('VISUAL SCAN COMPLETE');
     } catch (err: any) {
-      const errMsg = `接続エラー: ${err?.message || '再試行してください'}`;
+      const errMsg = `接続エラーが発生しました: ${err?.message || 'もう一度試してみてください'}`;
       setUltronMessages((prev) => [...prev, { role: 'assistant', content: errMsg }]);
     } finally {
       setUltronLoading(false);
@@ -2711,7 +2672,7 @@ function CommunityBoard({
                       </p>
                     ) : (
                       <p className="text-sm font-medium leading-relaxed text-cyan-100/90 drop-shadow-[0_0_12px_rgba(34,211,238,0.45)]">
-                        {ultronMessages[ultronMessages.length - 1]?.content || 'コアをタップして話しかけてください、あき様。'}
+                        {(isSpeaking && activeSpokenText) ? activeSpokenText : (ultronMessages[ultronMessages.length - 1]?.content || 'コアをタップして話しかけてください、あきさん！')}
                       </p>
                     )}
                   </div>
@@ -2719,11 +2680,16 @@ function CommunityBoard({
 
                 <div className="flex flex-col gap-3 lg:col-span-4">
                   {hudVisual ? (
-                    <div key={hudVisual.title + hudVisual.items.length} className="animate-hud-reveal rounded-2xl border border-cyan-300/70 bg-slate-950/90 p-4 font-mono shadow-[0_0_35px_rgba(34,211,238,0.28)]">
-                      <div className="mb-2.5 flex items-center justify-between border-b border-cyan-400/30 pb-2">
+                    <div key={hudVisual.title + JSON.stringify(hudVisual.items)} className="animate-hud-reveal max-h-[68vh] overflow-y-auto rounded-2xl border border-cyan-300/75 bg-slate-950/90 p-4 font-mono shadow-[0_0_40px_rgba(34,211,238,0.3)]">
+                      <div className="mb-3 flex items-start justify-between border-b border-cyan-400/30 pb-2.5">
                         <div>
-                          <span className="text-[10px] tracking-widest text-cyan-400">{hudVisual.subtitle || 'HOLOGRAPHIC DATA'}</span>
-                          <h3 className="text-sm font-black text-cyan-100">{hudVisual.title}</h3>
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-cyan-400/20 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-cyan-300">
+                              {hudVisual.badge || 'HOLOGRAPHIC DATA'}
+                            </span>
+                            <span className="text-[10px] text-cyan-400/80">{hudVisual.subtitle}</span>
+                          </div>
+                          <h3 className="mt-1 text-base font-black tracking-tight text-cyan-50">{hudVisual.title}</h3>
                         </div>
                         <button
                           type="button"
@@ -2735,23 +2701,67 @@ function CommunityBoard({
                       </div>
 
                       {hudVisual.highlightFormula && (
-                        <div className="mb-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-center text-xs font-bold text-amber-200 shadow-[inset_0_0_15px_rgba(251,191,36,0.15)]">
-                          {hudVisual.highlightFormula}
+                        <div className="mb-3 rounded-xl border border-amber-400/50 bg-gradient-to-r from-amber-500/15 via-cyan-500/10 to-amber-500/15 px-3 py-2 text-center text-xs font-bold text-amber-200 shadow-[inset_0_0_18px_rgba(251,191,36,0.18)]">
+                          ⚡ {hudVisual.highlightFormula}
                         </div>
                       )}
 
-                      <div className="space-y-2">
-                        {hudVisual.items.map((item, i) => (
-                          <div key={i} className="flex items-start justify-between gap-2 rounded-lg border border-cyan-500/20 bg-cyan-950/35 px-2.5 py-2 text-xs">
-                            <span className="shrink-0 font-bold text-cyan-300">{item.label}</span>
-                            <span className="text-right text-cyan-100">{item.value}</span>
-                          </div>
-                        ))}
+                      <div className="space-y-2.5">
+                        {hudVisual.items.map((item, i) => {
+                          const pct = typeof item.percent === 'number' ? Math.min(100, Math.max(8, item.percent)) : null;
+                          const barColor =
+                            item.accent === 'amber'
+                              ? 'bg-amber-400 shadow-[0_0_10px_#fbbf24]'
+                              : item.accent === 'emerald'
+                              ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
+                              : 'bg-cyan-400 shadow-[0_0_10px_#22d3ee]';
+                          return (
+                            <div
+                              key={i}
+                              style={{ animationDelay: `${i * 90}ms` }}
+                              className="animate-hud-item rounded-xl border border-cyan-500/25 bg-cyan-950/35 p-2.5 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-cyan-200">{item.label}</span>
+                                <span className="rounded bg-slate-900/90 px-2 py-0.5 font-bold text-amber-300">{item.value}</span>
+                              </div>
+                              {pct !== null && (
+                                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+                                  <div
+                                    style={{ width: `${pct}%`, animationDelay: `${i * 110 + 150}ms` }}
+                                    className={`animate-hud-bar h-full rounded-full ${barColor}`}
+                                  />
+                                </div>
+                              )}
+                              {item.note && (
+                                <p className="mt-1.5 text-[11px] leading-snug text-cyan-100/75">{item.note}</p>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
+
+                      {hudVisual.followUpPrompts && hudVisual.followUpPrompts.length > 0 && (
+                        <div className="mt-3 border-t border-cyan-500/25 pt-2.5">
+                          <div className="mb-1.5 text-[10px] font-bold tracking-wider text-cyan-400">NEXT TACTICAL QUERIES</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {hudVisual.followUpPrompts.map((fp, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => askUltron(fp, undefined, true)}
+                                className="rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-2.5 py-1 text-left text-[11px] text-cyan-100 transition hover:border-cyan-300 hover:bg-cyan-500/25"
+                              >
+                                ▶ {fp}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {hudVisual.matchedPosts && hudVisual.matchedPosts.length > 0 && (
                         <div className="mt-3 border-t border-cyan-500/25 pt-2.5">
-                          <div className="mb-1.5 text-[10px] font-bold text-emerald-300">LINKED ARCHIVES (CLICK TO OPEN)</div>
+                          <div className="mb-1.5 text-[10px] font-bold text-emerald-300">LINKED ARCHIVES</div>
                           <div className="space-y-1.5">
                             {hudVisual.matchedPosts.map((mp) => (
                               <button
