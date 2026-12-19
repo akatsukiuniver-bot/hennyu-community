@@ -1525,7 +1525,7 @@ function CommunityBoard({
                     className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                       postCategory === category.id
                         ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        : isDark ? 'bg-slate-800 text-slate-200 ring-1 ring-slate-700 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     {category.label}
@@ -1862,19 +1862,25 @@ function CategoryButton({ active, label, count, onClick, icon, isDark = false }:
     <button
       type="button"
       onClick={onClick}
-      className={`flex shrink-0 items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition lg:w-full ${
+      className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
         active
-          ? 'bg-gradient-to-r from-slate-900 to-indigo-800 text-white shadow-sm shadow-indigo-900/20'
-          : isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100'
+          ? 'bg-gradient-to-r from-indigo-950 via-indigo-900 to-blue-900 text-white shadow-sm ring-1 ring-indigo-500/40'
+          : isDark
+            ? 'text-slate-200 hover:bg-slate-800/90'
+            : 'text-slate-700 hover:bg-slate-100'
       }`}
     >
-      <span className="inline-flex items-center gap-2 font-medium">
+      <span className="flex items-center gap-2">
         {icon}
         {label}
       </span>
       <span
-        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-          active ? 'bg-white/15 text-cyan-100' : 'bg-slate-100 text-slate-500'
+        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+          active
+            ? 'bg-white/20 text-cyan-200'
+            : isDark
+              ? 'bg-slate-800 text-slate-300 ring-1 ring-slate-700'
+              : 'bg-slate-100 text-slate-500'
         }`}
       >
         {count}
@@ -1906,7 +1912,7 @@ function SortButton({ active, onClick, icon, label, isDark = false }: { active: 
 
 function Field({ label, value, onChange, isDark = false }: { label: string; value: string; onChange: (value: string) => void; isDark?: boolean }) {
   return (
-    <label className={`block text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+    <label className={`block text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
       {label}
       <input
         value={value}
