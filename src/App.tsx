@@ -415,7 +415,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-24 right-6 hidden select-none text-right lg:block"
+          className="pointer-events-none absolute top-24 right-16 hidden select-none text-right lg:block"
         >
           <p className="text-[88px] font-extrabold leading-none tracking-tighter text-white/65 drop-shadow-sm xl:text-[116px]">
             TRANSFER
@@ -426,7 +426,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-5 z-10 hidden -translate-y-1/2 items-center gap-3 rounded-full border border-white/70 bg-white/65 px-2.5 py-4 text-[11px] font-bold tracking-[0.25em] text-slate-800 backdrop-blur-md xl:flex"
+          className="pointer-events-none absolute top-[62%] right-4 z-10 hidden items-center gap-3 rounded-full border border-white/70 bg-white/75 px-2.5 py-4 text-[11px] font-bold tracking-[0.25em] text-slate-800 shadow-sm backdrop-blur-md xl:flex"
         >
           <span className="writing-vertical">高専から難関大学へ挑む</span>
         </div>
@@ -484,7 +484,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
         </header>
 
         {/* 中央・非対称エディトリアル＆ライトグラスモーフィズム・ステージ */}
-        <div className="relative z-10 mx-auto my-auto grid w-full max-w-6xl items-end gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:px-8">
+        <div className="relative z-10 mx-auto my-auto grid w-full max-w-6xl items-end gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:px-8">
           <div className="rounded-[2.25rem] border border-white/90 bg-white/76 p-7 shadow-[0_24px_80px_rgba(15,23,42,0.14)] backdrop-blur-2xl sm:p-10">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500/15 via-sky-500/15 to-violet-500/15 px-3.5 py-1 text-xs font-extrabold text-slate-900 ring-1 ring-emerald-500/25">
@@ -496,10 +496,10 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
               </span>
             </div>
 
-            <h1 className="mt-5 text-3xl font-extrabold leading-[1.24] tracking-tight text-slate-950 sm:text-5xl sm:leading-[1.16]">
+            <h1 className="mt-5 text-3xl font-extrabold leading-[1.24] tracking-tight text-slate-950 sm:text-[42px] sm:leading-[1.2] xl:text-[46px]">
               高専から難関大学へ、
               <br />
-              <span className="bg-gradient-to-r from-emerald-600 via-sky-600 to-violet-600 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-emerald-600 via-sky-600 to-violet-600 bg-clip-text text-transparent sm:whitespace-nowrap">
                 AI対策と学内知見で挑む。
               </span>
             </h1>
@@ -534,7 +534,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
           </div>
 
           {/* 右側：背景のキャンパス写真を大きく見せつつ浮かぶSaaS風フローティングカード群 */}
-          <div className="flex flex-col gap-3 lg:pb-2">
+          <div className="flex min-w-0 flex-col gap-3 lg:pb-2">
             <div className="grid grid-cols-3 gap-2.5">
               <div className="rounded-2xl border border-white/85 bg-white/80 p-3.5 shadow-lg shadow-slate-900/5 backdrop-blur-xl">
                 <p className="text-[10px] font-bold text-slate-500">合格体験記DB</p>
