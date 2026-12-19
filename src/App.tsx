@@ -1210,7 +1210,7 @@ function CommunityBoard({
   } | null>(null);
   const speechQueueRef = useRef<string[]>([]);
   const isQueueSpeakingRef = useRef(false);
-  const [jarvisVoiceName, setJarvisVoiceName] = useState<'Charon' | 'Fenrir' | 'Orus'>('Charon');
+  const [jarvisVoiceName, setJarvisVoiceName] = useState<'Charon' | 'Fenrir' | 'Orus'>('Fenrir');
   const activeAudioCtxRef = useRef<AudioContext | null>(null);
   const activeAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const ttsGenerationIdRef = useRef(0);
@@ -1304,7 +1304,8 @@ function CommunityBoard({
   const normalizeJapaneseForSpeech = (raw: string): string => {
     return raw
       .replace(/```[\s\S]*?```/g, '')
-      .replace(/[*#>`-・■【】「」『』（）()]/g, ' ')
+      .replace(/[*#>`-・■【】「」『』]/g, '')
+      .replace(/\n+/g, '、')
       .replace(/\s+/g, ' ')
       .trim();
   };
@@ -1405,8 +1406,9 @@ function CommunityBoard({
       }
       const utter = new SpeechSynthesisUtterance(fullText);
       utter.lang = 'ja-JP';
-      utter.rate = 1.38;
-      utter.pitch = 0.92;
+      // 人間らしい自然な話速＋低いピッチ
+      utter.rate = 1.08;
+      utter.pitch = 0.72;
       const voices = window.speechSynthesis.getVoices();
       const preferred =
         voices.find((v) => v.lang.includes('ja') && (v.name.includes('Keita') || v.name.includes('Ichiro') || v.name.includes('Google'))) ||
@@ -1418,7 +1420,6 @@ function CommunityBoard({
     });
   };
 
-  // 単語飛びを防ぐため、文章全体を1本の滑らかな音声ストリームとして高速再生
   const speakJarvis = async (text: string) => {
     const cleanFull = normalizeJapaneseForSpeech(text);
     if (!cleanFull || voiceMuted) {
@@ -1451,16 +1452,25 @@ function CommunityBoard({
         await new Promise<void>((resolve) => {
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
-          // テンポ良く軽快に話すため再生速度を1.26倍に設定
-          source.playbackRate.value = 1.26;
+          // 人間らしい自然な話速(1.06)＋ピッチを低く重厚なバリトン(-260セント)に調整
+          source.playbackRate.value = 1.06;
+          if (typeof source.detune !== 'undefined') {
+            source.detune.value = -260;
+          }
 
-          const filter = ctx.createBiquadFilter();
-          filter.type = 'lowshelf';
-          filter.frequency.value = 180;
-          filter.gain.value = 3.0;
+          // 低音域の厚みを増し、高音の機械的なキンキン感を抑えて映画のJARVISのような声質にする
+          const lowShelf = ctx.createBiquadFilter();
+          lowShelf.type = 'lowshelf';
+          lowShelf.frequency.value = 160;
+          lowShelf.gain.value = 6.0;
 
-          source.connect(filter);
-          filter.connect(ctx.destination);
+          const highCut = ctx.createBiquadFilter();
+          highCut.type = 'lowpass';
+          highCut.frequency.value = 6800;
+
+          source.connect(lowShelf);
+          lowShelf.connect(highCut);
+          highCut.connect(ctx.destination);
           activeAudioSourceRef.current = source;
           source.onended = () => {
             activeAudioSourceRef.current = null;
@@ -1482,7 +1492,7 @@ function CommunityBoard({
       setActiveSpokenText('');
       setIsSpeaking(false);
       if (voiceModeRef.current) {
-        setTimeout(() => startJarvisListening(), 100);
+        setTimeout(() => startJarvisListening(), 120);
       }
     }
   };
@@ -1655,7 +1665,7 @@ function CommunityBoard({
         '',
         '【発話とホログラム資料の厳格ルール】',
         isVoiceOrHud
-          ? '- 音声会話中です。主語と述語がしっかり繋がった自然な日本語2〜3文（合計80〜120文字）で話してください。英語略語は使わず「トーイック」「ピーディーエフ」のように日本語で書いてください。'
+          ? '- 【超重要】会話本文は、人間が声に出して自然に読む「完全な日本語の文章（です・ます調）」にしてください。「数学ー確認！過去問演習役立」のような助詞（「の」「に」「が」「を」）を省いた単語の羅列・体言止め・電報調は絶対に禁止です。読点（、）と句点（。）を正しく入れた2文（合計80〜110文字）で滑らかに話してください。'
           : '- 簡潔で親しみやすい日本語で答えてください。',
         '- どんな質問でも、会話の最後に必ず以下のリッチ・ホログラム資料JSONを1つ出力してください。単なる箇条書きではなく、重要度パーセンテージ（percent: 0〜100）、補足メモ（note）、次に深掘りできる質問ボタン（followUpPrompts）を必ず含めて立体的な資料にしてください：',
         '```hud',
@@ -1723,7 +1733,8 @@ function CommunityBoard({
           if (!jsonStr || jsonStr === '[DONE]') continue;
           try {
             const parsed = JSON.parse(jsonStr);
-            const delta = parsed?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
+            const partsArr = parsed?.candidates?.[0]?.content?.parts || [];
+            const delta = partsArr.map((p: any) => (typeof p.text === 'string' ? p.text : '')).join('');
             if (!delta) continue;
             fullRawText += delta;
 
