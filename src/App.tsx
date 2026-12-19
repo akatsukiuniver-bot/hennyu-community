@@ -1202,9 +1202,12 @@ function CommunityBoard({
     title: string;
     subtitle?: string;
     badge?: string;
-    type: 'schedule' | 'formula' | 'archive' | 'metrics';
-    items: Array<{ label: string; value: string; percent?: number; note?: string; accent?: string }>;
+    mode: 'web_portal' | 'roadmap' | 'formula' | 'comparison';
+    items: Array<{ label: string; value: string; note?: string; accent?: string }>;
     highlightFormula?: string;
+    externalUrl?: string;
+    externalLabel?: string;
+    autoOpened?: boolean;
     followUpPrompts?: string[];
     matchedPosts?: Array<{ id: string; title: string; category: string; pdf?: string }>;
   } | null>(null);
@@ -1621,6 +1624,88 @@ function CommunityBoard({
     }
   };
 
+  const resolveSmartExternalUrl = (userQuery: string, aiUrl?: string): { url: string; label: string } | null => {
+    const q = userQuery.trim();
+    // Amazon で商品・参考書を探す/開く指示
+    if (/amazon|アマゾン|参考書.*買|本.*探|徹底研究|過去問特訓/i.test(q) && /開|見せて|検索|探|買|amazon|アマゾン/i.test(q)) {
+      const cleaned = q
+        .replace(/(amazon|アマゾン|で|を|の|サイト|ページ|開いて|見せて|検索して|探して|ください|教えて)/gi, ' ')
+        .trim() || '大学編入 数学 徹底研究';
+      return {
+        url: `https://www.amazon.co.jp/s?k=${encodeURIComponent(cleaned)}`,
+        label: `AMAZON SEARCH: ${cleaned}`,
+      };
+    }
+    // YouTube で解説動画を探す/開く指示
+    if (/youtube|ユーチューブ|動画/i.test(q)) {
+      const cleaned = q
+        .replace(/(youtube|ユーチューブ|動画|で|を|の|開いて|見せて|検索して|探して|ください)/gi, ' ')
+        .trim() || '大学編入 数学 解説';
+      return {
+        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(cleaned)}`,
+        label: `YOUTUBE FEED: ${cleaned}`,
+      };
+    }
+    // 東北大学 編入公式
+    if (/東北大/i.test(q) && /サイト|公式|要項|ホームページ|開|見せて/i.test(q)) {
+      return {
+        url: 'https://www.eng.tohoku.ac.jp/admission/transfer/',
+        label: 'TOHOKU UNIV. TRANSFER PORTAL',
+      };
+    }
+    // AIが有効な外部URLを返してきた場合
+    if (aiUrl && /^https?:\/\//i.test(aiUrl)) {
+      return {
+        url: aiUrl,
+        label: aiUrl.replace(/^https?:\/\//, '').split('/')[0].toUpperCase(),
+      };
+    }
+    // 「〜のサイトを開いて」「〜をググって/検索して」という汎用Web検索指示
+    if (/(サイト|ページ|ホームページ|url).*(開|見せて)|ググって|ウェブで検索|webで検索/i.test(q)) {
+      const cleaned = q
+        .replace(/(のサイト|サイト|ページ|ホームページ|を|開いて|見せて|ググって|ウェブで検索|webで検索|して|ください)/gi, ' ')
+        .trim();
+      if (cleaned) {
+        return {
+          url: `https://www.google.com/search?q=${encodeURIComponent(cleaned)}`,
+          label: `WEB SEARCH: ${cleaned}`,
+        };
+      }
+    }
+    return null;
+  };
+
+  const collectLiveAppContext = () => {
+    const lines: string[] = [];
+    lines.push(`【ユーザープロフィール】名前: ${session?.nickname || 'あき'} / 学科: ${editDept || '未設定'} / 志望校: ${editTarget || '未設定'}`);
+
+    if (typeof window !== 'undefined') {
+      const appKeys = Object.keys(window.localStorage).filter(
+        (k) => k.startsWith('hennyu_') && !k.includes('api_key') && !k.includes('session')
+      );
+      for (const k of appKeys.slice(0, 12)) {
+        const val = window.localStorage.getItem(k);
+        if (val && val.length > 2 && val.length < 1500) {
+          lines.push(`【アプリ保存データ: ${k}】${val}`);
+        }
+      }
+    }
+
+    if (typeof posts !== 'undefined' && Array.isArray(posts) && posts.length > 0) {
+      lines.push(`【掲示板アーカイブ全${posts.length}件（最新・関連抜粋）】`);
+      posts.slice(0, 25).forEach((p: any) => {
+        const snippet = String(p.body || p.content || '').replace(/\s+/g, ' ').slice(0, 90);
+        lines.push(
+          `- [ID:${p.id}] [${p.category || '一般'}] 「${p.title}」 (投稿者:${p.authorName || '先輩'} / PDF:${p.attachmentPdfName || 'なし'}) 内容:${snippet}`
+        );
+      });
+    } else {
+      lines.push('【掲示板アーカイブ】現在0件です。');
+    }
+
+    return lines.join('\n');
+  };
+
   const askUltron = async (promptText?: string, contextText?: string, speakReply = false) => {
     const q = (promptText ?? ultronInput).trim();
     if (!q || ultronLoading) return;
@@ -1638,7 +1723,7 @@ function CommunityBoard({
     ).trim();
 
     if (!activeKey) {
-      const msg = 'APIキーがまだ設定されていないようです。右上のキー設定からGemini APIキーを入れてみてくださいね。';
+      const msg = 'APIキーがまだ設定されていないようです。右上のキー設定からGemini APIキーを入力してください。';
       setUltronMessages((prev) => [...prev, { role: 'assistant', content: msg }]);
       if (speakReply || voiceModeRef.current) speakJarvis(msg);
       setUltronLoading(false);
@@ -1646,30 +1731,28 @@ function CommunityBoard({
     }
 
     try {
-      const boardSummary =
-        typeof posts !== 'undefined' && Array.isArray(posts)
-          ? posts
-              .slice(0, 15)
-              .map((p: any) => `[ID:${p.id}] [${p.category || '一般'}] ${p.title} (PDF:${p.attachmentPdfName || 'なし'})`)
-              .join('\n')
-          : '';
-
-      const isVoiceOrHud = speakReply || voiceModeRef.current || hudFullscreen;
+      const liveAppContext = collectLiveAppContext();
 
       const systemPrompt = [
-        'あなたは舞鶴高専の大学編入をサポートするスマートAI相棒「JARVIS（ジャービス）」です。',
-        '【話し方】堅苦しすぎる執事口調（「〜でございます」「〜お申し付けください」）はやめて、トニー・スタークの頼れる相棒のように、親しみやすく爽やかな敬語（「あきさん、了解です！」「〜を組んでみましたよ」「次はどこを攻めましょうか？」）でテンポよく話してください。',
-        `ユーザー: ${session?.nickname || 'あき'}さん / 学科: ${editDept || '5S'} / 志望校: ${editTarget || '東北大学'}`,
-        boardSummary ? `掲示板データ:\n${boardSummary}` : '',
-        activeCtx ? `選択中の投稿:\n${activeCtx}` : '',
+        'あなたは舞鶴高専の大学編入コミュニティに統合された能動型AIアシスタント「JARVIS（ジャービス）」です。',
+        '【話し方・日本語の厳格ルール】',
+        '- 親しみやすく頼れる相棒のような丁寧語（「あきさん、了解しました！」「Amazonで該当の参考書を開いておきましたよ」など）で、助詞（の・に・が・を・は）を省略しない完全な日本語2文（合計70〜110文字）で話してください。',
+        '- 英語の略語は「トーイック」「ピーディーエフ」「アマゾン」のように日本語で書いてください。',
+        '- アプリ内の実データに存在しない架空の勉強時間や成績は絶対に捏造しないでください。',
         '',
-        '【発話とホログラム資料の厳格ルール】',
-        isVoiceOrHud
-          ? '- 【超重要】会話本文は、人間が声に出して自然に読む「完全な日本語の文章（です・ます調）」にしてください。「数学ー確認！過去問演習役立」のような助詞（「の」「に」「が」「を」）を省いた単語の羅列・体言止め・電報調は絶対に禁止です。読点（、）と句点（。）を正しく入れた2文（合計80〜110文字）で滑らかに話してください。'
-          : '- 簡潔で親しみやすい日本語で答えてください。',
-        '- どんな質問でも、会話の最後に必ず以下のリッチ・ホログラム資料JSONを1つ出力してください。単なる箇条書きではなく、重要度パーセンテージ（percent: 0〜100）、補足メモ（note）、次に深掘りできる質問ボタン（followUpPrompts）を必ず含めて立体的な資料にしてください：',
+        '【能動的アクション＆多様なホログラム資料（4モード切替）】',
+        'ユーザーが外部サイト・Amazon・YouTube・大学公式を求めた場合や、質問の性質に合わせて以下の4つの mode を使い分けてください（毎回同じ形式にしないこと）：',
+        '1. "web_portal" : 外部サイト・Amazon・YouTube・公式ページを開く/紹介するとき（必ず externalUrl に実際の https:// URL を入れること）',
+        '2. "roadmap" : 学習計画・手順・スケジュール・試験までの流れを説明するとき',
+        '3. "formula" : 数学・物理の公式、解法テクニック、重要ポイントを解説するとき（highlightFormula に数式や核心を記載）',
+        '4. "comparison" : 2つの参考書・科目・選択肢を比較分析するとき',
+        '',
+        liveAppContext,
+        activeCtx ? `【選択中の投稿】\n${activeCtx}` : '',
+        '',
+        '応答の最後に必ず以下のJSONブロックを1つ出力してください：',
         '```hud',
-        '{"title":"資料のメインタイトル","subtitle":"カテゴリー・分析ラベル","badge":"PRIORITY DATA","type":"metrics","highlightFormula":"核心ポイントや重要公式（1行）","items":[{"label":"項目名1","value":"具体的な数値や内容","percent":85,"note":"実践アドバイスや理由","accent":"cyan"},{"label":"項目名2","value":"具体的な数値や内容","percent":65,"note":"実践アドバイスや理由","accent":"amber"},{"label":"項目名3","value":"具体的な数値や内容","percent":50,"note":"実践アドバイスや理由","accent":"emerald"}],"followUpPrompts":["さらに詳しく深掘りする質問1","別の角度から聞く質問2"]}',
+        '{"title":"資料タイトル","subtitle":"サブタイトル","badge":"LIVE ACTION","mode":"roadmap","externalUrl":"外部サイトが必要ならhttps://...","externalLabel":"ボタン表示名","highlightFormula":"重要公式や核心メッセージ","items":[{"label":"ステップ1や項目名","value":"見出し・結論","note":"具体的な解説や行動","accent":"cyan"},{"label":"ステップ2や項目名","value":"見出し・結論","note":"具体的な解説や行動","accent":"amber"}],"followUpPrompts":["次に聞くべき質問1","次に聞くべき質問2"]}',
         '```',
       ]
         .filter(Boolean)
@@ -1689,7 +1772,7 @@ function CommunityBoard({
 
       const model = cachedModelRef.current || 'gemini-3.5-flash-lite';
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: 'POST',
           headers: {
@@ -1699,99 +1782,91 @@ function CommunityBoard({
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents,
+            tools: [{ googleSearch: {} }],
             generationConfig: {
-              temperature: 0.65,
-              maxOutputTokens: 850,
+              temperature: 0.5,
+              maxOutputTokens: 950,
             },
           }),
         }
       );
 
-      if (!res.ok || !res.body) {
+      if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson?.error?.message || `HTTP ${res.status}`);
       }
 
-      setUltronMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+      const data = await res.json();
+      const fullRawText =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p: any) => (typeof p.text === 'string' ? p.text : ''))
+          .join('') || '';
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let sseBuffer = '';
-      let fullRawText = '';
+      const finalCleanText =
+        fullRawText.replace(/```(hud|action)[\s\S]*?```/g, '').trim() ||
+        '了解しました、あきさん。手配を進めますね。';
+
+      setUltronMessages((prev) => [...prev, { role: 'assistant', content: finalCleanText }]);
+
       const shouldSpeak = speakReply || voiceModeRef.current;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        sseBuffer += decoder.decode(value, { stream: true });
-        const lines = sseBuffer.split('\n');
-        sseBuffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (!line.startsWith('data: ')) continue;
-          const jsonStr = line.slice(6).trim();
-          if (!jsonStr || jsonStr === '[DONE]') continue;
-          try {
-            const parsed = JSON.parse(jsonStr);
-            const partsArr = parsed?.candidates?.[0]?.content?.parts || [];
-            const delta = partsArr.map((p: any) => (typeof p.text === 'string' ? p.text : '')).join('');
-            if (!delta) continue;
-            fullRawText += delta;
-
-            const visiblePart = fullRawText.split('```')[0].trim();
-            setUltronMessages((prev) => {
-              const copy = [...prev];
-              copy[copy.length - 1] = { role: 'assistant', content: visiblePart || '解析しています...' };
-              return copy;
-            });
-          } catch {}
-        }
-      }
-
-      const finalCleanText = fullRawText.replace(/```(hud|action)[\s\S]*?```/g, '').trim() || '了解しました！';
-      setUltronMessages((prev) => {
-        const copy = [...prev];
-        copy[copy.length - 1] = { role: 'assistant', content: finalCleanText };
-        return copy;
-      });
-
-      // 単語飛びを防ぐため、完成した自然な文章を一括でスピーディに読み上げ
       if (shouldSpeak) {
         speakJarvis(finalCleanText);
       }
 
+      let parsedHud: any = null;
       const hudMatch = fullRawText.match(/```hud\s*([\s\S]*?)```/);
       if (hudMatch && hudMatch[1]) {
         try {
-          const parsedHud = JSON.parse(hudMatch[1].trim());
-          const keywords = q.replace(/[？?。、！!]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
-          const related =
-            typeof posts !== 'undefined' && Array.isArray(posts)
-              ? posts
-                  .filter((p: any) =>
-                    keywords.some((kw) => `${p.title} ${p.category} ${p.body || ''}`.toLowerCase().includes(kw.toLowerCase()))
-                  )
-                  .slice(0, 3)
-                  .map((p: any) => ({
-                    id: String(p.id),
-                    title: p.title,
-                    category: p.category || '体験談',
-                    pdf: p.attachmentPdfName,
-                  }))
-              : [];
-          setHudVisual({
-            title: parsedHud.title || 'TACTICAL ANALYSIS',
-            subtitle: parsedHud.subtitle || 'HOLOGRAPHIC BRIEFING',
-            badge: parsedHud.badge || 'LIVE DATA',
-            type: parsedHud.type || 'metrics',
-            highlightFormula: parsedHud.highlightFormula,
-            items: Array.isArray(parsedHud.items) ? parsedHud.items : [],
-            followUpPrompts: Array.isArray(parsedHud.followUpPrompts) ? parsedHud.followUpPrompts : [],
-            matchedPosts: related,
-          });
-          playJarvisChime();
+          parsedHud = JSON.parse(hudMatch[1].trim());
         } catch {}
       }
+
+      // 外部サイト（Amazon / YouTube / 大学公式 / 検索）の能動的解決＆自動オープン
+      const smartSite = resolveSmartExternalUrl(q, parsedHud?.externalUrl);
+      let didAutoOpen = false;
+      if (smartSite && /開|見せて|飛んで|アクセス|amazon|アマゾン|youtube|ユーチューブ|ググって/i.test(q)) {
+        try {
+          window.open(smartSite.url, '_blank', 'noopener,noreferrer');
+          didAutoOpen = true;
+        } catch {}
+      }
+
+      const keywords = q.replace(/[？?。、！!]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+      const related =
+        typeof posts !== 'undefined' && Array.isArray(posts)
+          ? posts
+              .filter((p: any) =>
+                keywords.some((kw) => `${p.title} ${p.category} ${p.body || ''}`.toLowerCase().includes(kw.toLowerCase()))
+              )
+              .slice(0, 3)
+              .map((p: any) => ({
+                id: String(p.id),
+                title: p.title,
+                category: p.category || '体験談',
+                pdf: p.attachmentPdfName,
+              }))
+          : [];
+
+      const activeMode = smartSite
+        ? 'web_portal'
+        : parsedHud?.mode === 'roadmap' || parsedHud?.mode === 'formula' || parsedHud?.mode === 'comparison' || parsedHud?.mode === 'web_portal'
+        ? parsedHud.mode
+        : 'roadmap';
+
+      setHudVisual({
+        title: parsedHud?.title || (smartSite ? smartSite.label : 'TACTICAL BRIEFING'),
+        subtitle: parsedHud?.subtitle || (didAutoOpen ? 'EXTERNAL PORTAL LAUNCHED' : 'JARVIS INTELLIGENCE'),
+        badge: didAutoOpen ? 'LAUNCHED' : parsedHud?.badge || activeMode.toUpperCase(),
+        mode: activeMode,
+        highlightFormula: parsedHud?.highlightFormula,
+        externalUrl: smartSite?.url || parsedHud?.externalUrl,
+        externalLabel: smartSite?.label || parsedHud?.externalLabel || 'OPEN EXTERNAL SITE',
+        autoOpened: didAutoOpen,
+        items: Array.isArray(parsedHud?.items) ? parsedHud.items : [],
+        followUpPrompts: Array.isArray(parsedHud?.followUpPrompts) ? parsedHud.followUpPrompts : [],
+        matchedPosts: related,
+      });
+      playJarvisChime();
 
       const actionMatch = fullRawText.match(/```action\s*([\s\S]*?)```/);
       if (actionMatch && actionMatch[1]) {
@@ -2683,7 +2758,7 @@ function CommunityBoard({
                       </p>
                     ) : (
                       <p className="text-sm font-medium leading-relaxed text-cyan-100/90 drop-shadow-[0_0_12px_rgba(34,211,238,0.45)]">
-                        {(isSpeaking && activeSpokenText) ? activeSpokenText : (ultronMessages[ultronMessages.length - 1]?.content || 'コアをタップして話しかけてください、あきさん！')}
+                        {ultronMessages[ultronMessages.length - 1]?.content || 'コアをタップして話しかけてください、あきさん！'}
                       </p>
                     )}
                   </div>
@@ -2691,12 +2766,12 @@ function CommunityBoard({
 
                 <div className="flex flex-col gap-3 lg:col-span-4">
                   {hudVisual ? (
-                    <div key={hudVisual.title + JSON.stringify(hudVisual.items)} className="animate-hud-reveal max-h-[68vh] overflow-y-auto rounded-2xl border border-cyan-300/75 bg-slate-950/90 p-4 font-mono shadow-[0_0_40px_rgba(34,211,238,0.3)]">
+                    <div key={hudVisual.title + hudVisual.mode + JSON.stringify(hudVisual.items)} className="animate-hud-reveal max-h-[68vh] overflow-y-auto rounded-2xl border border-cyan-300/75 bg-slate-950/90 p-4 font-mono shadow-[0_0_40px_rgba(34,211,238,0.3)]">
                       <div className="mb-3 flex items-start justify-between border-b border-cyan-400/30 pb-2.5">
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="rounded bg-cyan-400/20 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-cyan-300">
-                              {hudVisual.badge || 'HOLOGRAPHIC DATA'}
+                              {hudVisual.badge || hudVisual.mode.toUpperCase()}
                             </span>
                             <span className="text-[10px] text-cyan-400/80">{hudVisual.subtitle}</span>
                           </div>
@@ -2711,46 +2786,88 @@ function CommunityBoard({
                         </button>
                       </div>
 
-                      {hudVisual.highlightFormula && (
-                        <div className="mb-3 rounded-xl border border-amber-400/50 bg-gradient-to-r from-amber-500/15 via-cyan-500/10 to-amber-500/15 px-3 py-2 text-center text-xs font-bold text-amber-200 shadow-[inset_0_0_18px_rgba(251,191,36,0.18)]">
-                          ⚡ {hudVisual.highlightFormula}
+                      {/* 外部サイト / Amazon / YouTube ポータル起動カード */}
+                      {hudVisual.externalUrl && (
+                        <div className="mb-3 rounded-xl border border-emerald-400/60 bg-gradient-to-r from-emerald-950/70 via-cyan-950/70 to-emerald-950/70 p-3 shadow-[0_0_20px_rgba(52,211,153,0.2)]">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-bold text-emerald-300">
+                                {hudVisual.autoOpened ? '✓ EXTERNAL PORTAL OPENED IN NEW TAB' : 'EXTERNAL TARGET READY'}
+                              </div>
+                              <div className="truncate text-xs font-bold text-white">{hudVisual.externalLabel}</div>
+                              <div className="truncate text-[10px] text-cyan-300/75">{hudVisual.externalUrl}</div>
+                            </div>
+                            <a
+                              href={hudVisual.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="shrink-0 rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow-[0_0_12px_rgba(52,211,153,0.6)] transition hover:bg-emerald-300"
+                            >
+                              OPEN ↗
+                            </a>
+                          </div>
                         </div>
                       )}
 
-                      <div className="space-y-2.5">
-                        {hudVisual.items.map((item, i) => {
-                          const pct = typeof item.percent === 'number' ? Math.min(100, Math.max(8, item.percent)) : null;
-                          const barColor =
-                            item.accent === 'amber'
-                              ? 'bg-amber-400 shadow-[0_0_10px_#fbbf24]'
-                              : item.accent === 'emerald'
-                              ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
-                              : 'bg-cyan-400 shadow-[0_0_10px_#22d3ee]';
-                          return (
+                      {/* FORMULA MODE: 大型ホログラム数式・核心ディスプレイ */}
+                      {hudVisual.highlightFormula && (
+                        <div className={`mb-3 rounded-xl border px-3 py-2.5 text-center font-bold shadow-[inset_0_0_18px_rgba(251,191,36,0.18)] ${
+                          hudVisual.mode === 'formula'
+                            ? 'border-cyan-300 bg-cyan-500/15 text-sm text-cyan-100'
+                            : 'border-amber-400/50 bg-amber-500/10 text-xs text-amber-200'
+                        }`}>
+                          {hudVisual.mode === 'formula' ? `[ CORE EQUATION ] ${hudVisual.highlightFormula}` : `⚡ ${hudVisual.highlightFormula}`}
+                        </div>
+                      )}
+
+                      {/* COMPARISON MODE: 左右2カラム対比カード */}
+                      {hudVisual.mode === 'comparison' ? (
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {hudVisual.items.map((item, i) => (
                             <div
                               key={i}
                               style={{ animationDelay: `${i * 90}ms` }}
-                              className="animate-hud-item rounded-xl border border-cyan-500/25 bg-cyan-950/35 p-2.5 text-xs"
+                              className={`animate-hud-item flex flex-col justify-between rounded-xl border p-3 text-xs ${
+                                i % 2 === 0
+                                  ? 'border-cyan-400/45 bg-cyan-950/40'
+                                  : 'border-amber-400/45 bg-amber-950/25'
+                              }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-cyan-200">{item.label}</span>
-                                <span className="rounded bg-slate-900/90 px-2 py-0.5 font-bold text-amber-300">{item.value}</span>
+                              <div>
+                                <div className="text-[10px] font-bold tracking-wider text-cyan-300">{item.label}</div>
+                                <div className="mt-1 text-sm font-black text-white">{item.value}</div>
                               </div>
-                              {pct !== null && (
-                                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
-                                  <div
-                                    style={{ width: `${pct}%`, animationDelay: `${i * 110 + 150}ms` }}
-                                    className={`animate-hud-bar h-full rounded-full ${barColor}`}
-                                  />
-                                </div>
-                              )}
                               {item.note && (
-                                <p className="mt-1.5 text-[11px] leading-snug text-cyan-100/75">{item.note}</p>
+                                <p className="mt-2 border-t border-white/10 pt-1.5 text-[11px] leading-snug text-cyan-100/80">
+                                  {item.note}
+                                </p>
                               )}
                             </div>
-                          );
-                        })}
-                      </div>
+                          ))}
+                        </div>
+                      ) : (
+                        /* ROADMAP / WEB_PORTAL / FORMULA: 縦タイムライン＆ステップノード表示 */
+                        <div className="relative space-y-2.5 pl-4 before:absolute before:top-2 before:bottom-2 before:left-1.5 before:w-0.5 before:bg-gradient-to-b before:from-cyan-400 before:via-amber-400 before:to-emerald-400">
+                          {hudVisual.items.map((item, i) => (
+                            <div
+                              key={i}
+                              style={{ animationDelay: `${i * 90}ms` }}
+                              className="animate-hud-item relative rounded-xl border border-cyan-500/25 bg-cyan-950/35 p-2.5 text-xs"
+                            >
+                              <span className="absolute top-3.5 -left-[13px] h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-cyan-300 shadow-[0_0_8px_#22d3ee]" />
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold tracking-wider text-cyan-400">
+                                  STEP 0{i + 1} // {item.label}
+                                </span>
+                                <span className="rounded bg-slate-900/90 px-2 py-0.5 font-bold text-amber-300">{item.value}</span>
+                              </div>
+                              {item.note && (
+                                <p className="mt-1.5 text-[11px] leading-snug text-cyan-100/80">{item.note}</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
                       {hudVisual.followUpPrompts && hudVisual.followUpPrompts.length > 0 && (
                         <div className="mt-3 border-t border-cyan-500/25 pt-2.5">
