@@ -1915,7 +1915,13 @@ function CommunityBoard({
               {session.isDemo ? ' ・ プレビュー' : ''}
             </p>
           </div>
-          <button type="button" onClick={() => setUltronOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-indigo-500/25 px-3 text-xs font-bold text-cyan-200 ring-1 ring-cyan-400/40 transition hover:from-cyan-500/35 hover:to-indigo-500/35"><Bot size={15} className="text-cyan-300" /><span>ULTRON</span></button>
+          <button type="button" onClick={() => {
+                  setUltronOpen(true);
+                  setHudFullscreen(true);
+                  setVoiceMode(true);
+                  playJarvisChime();
+                  startJarvisListening();
+                }} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-indigo-500/25 px-3 text-xs font-bold text-cyan-200 ring-1 ring-cyan-400/40 transition hover:from-cyan-500/35 hover:to-indigo-500/35"><Bot size={15} className="text-cyan-300" /><span>ULTRON</span></button>
           <button type="button" onClick={cycleThemePref} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-semibold text-slate-100 ring-1 ring-white/15 transition hover:bg-white/20">{isDark ? <Moon size={15} className="text-cyan-300" /> : <Sun size={15} className="text-amber-300" />}<span className="hidden sm:inline">{themePref === 'auto' ? (isDark ? '夜・自動' : '昼・自動') : isDark ? 'ダーク' : 'ライト'}</span></button>
           <button
             type="button"
@@ -2378,8 +2384,229 @@ function CommunityBoard({
       </div>
 
       {ultronOpen && (
-        <div className={`fixed inset-0 z-50 flex ${hudFullscreen ? 'items-center justify-center bg-slate-950/95 p-0' : 'items-end justify-end bg-black/60 p-0 backdrop-blur-xs sm:p-4'}`}>
-          <div className={`flex flex-col overflow-hidden transition-all duration-300 ${hudFullscreen ? 'h-screen w-screen rounded-none bg-slate-950 text-slate-100' : `h-[85vh] w-full rounded-t-2xl sm:h-[660px] sm:max-w-md sm:rounded-2xl ${isDark ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700' : 'bg-white text-slate-900 ring-1 ring-slate-200'} shadow-2xl`}>`}>
+        <div className={`fixed inset-0 z-50 flex ${hudFullscreen ? 'items-center justify-center bg-[#020813] p-0' : 'items-end justify-end bg-black/60 p-0 backdrop-blur-xs sm:p-4'}`}>
+          {hudFullscreen ? (
+            <div className="relative flex h-screen w-screen flex-col justify-between overflow-hidden bg-[radial-gradient(circle_at_center,#071e36_0%,#020813_72%)] p-5 text-cyan-100 select-none">
+              <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(34,211,238,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(34,211,238,0.06)_1px,transparent_1px)] bg-[size:44px_44px]" />
+
+              <div className="relative z-10 flex items-center justify-between border-b border-cyan-500/25 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan-400/70 bg-cyan-500/10 shadow-[0_0_18px_rgba(34,211,238,0.45)]">
+                    <Bot size={20} className="text-cyan-300" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-black tracking-[0.25em] text-cyan-300">J.A.R.V.I.S. // OPEN ULTRON</span>
+                      <span className="rounded border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">HOLOGRAPHIC HUD</span>
+                    </div>
+                    <p className="font-mono text-[11px] text-cyan-400/80">
+                      {isSpeaking ? 'AUDIO OUTPUT STREAMING...' : isListening ? 'ACOUSTIC SENSOR LISTENING...' : ultronLoading ? 'NEURAL CORE COMPUTING...' : 'SYSTEM ONLINE // READY FOR VOICE COMMAND'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleJarvisCamera()}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition ${
+                      cameraActive
+                        ? 'border-cyan-300 bg-cyan-400 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.65)]'
+                        : 'border-cyan-500/40 bg-cyan-950/60 text-cyan-200 hover:bg-cyan-900/60'
+                    }`}
+                  >
+                    <Camera size={14} />
+                    <span>{cameraActive ? 'OPTICAL ON' : 'CAMERA'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !voiceMode;
+                      setVoiceMode(next);
+                      if (next) {
+                        playJarvisChime();
+                        startJarvisListening();
+                      } else {
+                        try { recognitionRef.current?.stop(); } catch {}
+                        stopAllJarvisAudio();
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition ${
+                      voiceMode
+                        ? 'border-emerald-300 bg-emerald-400 text-slate-950 shadow-[0_0_16px_rgba(52,211,153,0.55)]'
+                        : 'border-cyan-500/40 bg-cyan-950/60 text-cyan-200 hover:bg-cyan-900/60'
+                    }`}
+                  >
+                    <Radio size={14} className={voiceMode ? 'animate-pulse' : ''} />
+                    <span>{voiceMode ? 'VOICE LINK ON' : 'VOICE LINK'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHudFullscreen(false)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-950/60 px-3 py-1.5 font-mono text-xs font-bold text-cyan-200 hover:bg-cyan-900/60"
+                  >
+                    <Minimize2 size={14} />
+                    <span>EXIT HUD</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceMode(false);
+                      setHudFullscreen(false);
+                      toggleJarvisCamera(false);
+                      stopAllJarvisAudio();
+                      setUltronOpen(false);
+                    }}
+                    className="rounded-lg border border-rose-500/40 bg-rose-950/50 p-1.5 text-rose-300 hover:bg-rose-900/60"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative z-10 grid flex-1 grid-cols-1 items-center gap-6 py-4 lg:grid-cols-12">
+                <div className="flex flex-col gap-3 lg:col-span-4">
+                  <div className="relative overflow-hidden rounded-2xl border border-cyan-400/40 bg-slate-950/85 p-3 shadow-[0_0_25px_rgba(6,182,212,0.18)]">
+                    <div className="mb-2 flex items-center justify-between font-mono text-[11px] text-cyan-300">
+                      <span className="flex items-center gap-1.5">
+                        <Scan size={13} className="text-cyan-400" />
+                        OPTICAL VISION FEED
+                      </span>
+                      <span className="text-cyan-400/80">{cameraActive ? 'LIVE 640x480' : 'STANDBY'}</span>
+                    </div>
+
+                    <div className="relative flex h-60 w-full items-center justify-center overflow-hidden rounded-xl border border-cyan-500/30 bg-[#030d1c]">
+                      <video
+                        ref={videoRef}
+                        playsInline
+                        muted
+                        className={`h-full w-full object-cover ${cameraActive ? 'block' : 'hidden'}`}
+                      />
+                      <canvas ref={canvasRef} className="hidden" />
+                      {cameraActive ? (
+                        <div className="pointer-events-none absolute inset-0">
+                          <div className="absolute top-3 left-3 h-5 w-5 border-t-2 border-l-2 border-cyan-300" />
+                          <div className="absolute top-3 right-3 h-5 w-5 border-t-2 border-r-2 border-cyan-300" />
+                          <div className="absolute bottom-3 left-3 h-5 w-5 border-b-2 border-l-2 border-cyan-300" />
+                          <div className="absolute bottom-3 right-3 h-5 w-5 border-b-2 border-r-2 border-cyan-300" />
+                          <div className="animate-jarvis-scan absolute inset-x-4 h-0.5 bg-cyan-300/85 shadow-[0_0_12px_#22d3ee]" />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleJarvisCamera(true)}
+                          className="flex flex-col items-center gap-2 text-cyan-400/75 transition hover:text-cyan-200"
+                        >
+                          <Camera size={36} />
+                          <span className="font-mono text-xs tracking-wider">ACTIVATE OPTICAL SENSOR</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-cyan-300/85">
+                      <span>STATUS: {scanResultLabel}</span>
+                      <span>GEMINI VISION</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center justify-center lg:col-span-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playJarvisChime();
+                      if (!voiceMode) setVoiceMode(true);
+                      if (isSpeaking) {
+                        stopAllJarvisAudio();
+                        startJarvisListening();
+                      } else if (isListening) {
+                        try { recognitionRef.current?.stop(); } catch {}
+                      } else {
+                        startJarvisListening();
+                      }
+                    }}
+                    className="group relative flex h-72 w-72 items-center justify-center rounded-full focus:outline-none"
+                    title="タップして話しかける / 割り込み"
+                  >
+                    <div className={`animate-jarvis-slow absolute inset-0 rounded-full border-2 border-dashed ${isListening ? 'border-rose-400/85' : isSpeaking ? 'border-emerald-400/85' : 'border-cyan-400/55'}`} />
+                    <div className={`animate-jarvis-rev absolute inset-4 rounded-full border border-cyan-300/45 border-t-cyan-300 border-b-cyan-300 ${ultronLoading ? 'animate-jarvis-fast' : ''}`} />
+                    <div className="absolute inset-9 rounded-full border border-cyan-500/35 bg-cyan-500/5 shadow-[inset_0_0_40px_rgba(34,211,238,0.28)]" />
+                    <div
+                      className={`relative flex h-40 w-40 flex-col items-center justify-center rounded-full border-2 transition-all duration-300 ${
+                        isListening
+                          ? 'scale-105 border-rose-400 bg-rose-500/20 shadow-[0_0_60px_rgba(244,63,94,0.7)]'
+                          : isSpeaking
+                          ? 'scale-105 border-emerald-400 bg-emerald-500/20 shadow-[0_0_60px_rgba(52,211,153,0.7)]'
+                          : ultronLoading
+                          ? 'border-amber-300 bg-amber-400/20 shadow-[0_0_55px_rgba(251,191,36,0.6)]'
+                          : 'border-cyan-300 bg-cyan-400/15 shadow-[0_0_55px_rgba(34,211,238,0.5)] group-hover:scale-105'
+                      }`}
+                    >
+                      <Bot size={46} className={isListening ? 'text-rose-200' : isSpeaking ? 'text-emerald-200' : 'text-cyan-200'} />
+                      <span className="mt-2 font-mono text-[11px] font-bold tracking-[0.22em] text-cyan-100">
+                        {isListening ? 'LISTENING' : isSpeaking ? 'SPEAKING' : ultronLoading ? 'THINKING' : 'J.A.R.V.I.S.'}
+                      </span>
+                    </div>
+                  </button>
+
+                  <div className="mt-6 min-h-[3.5rem] max-w-md px-4 text-center">
+                    {liveTranscript ? (
+                      <p className="font-mono text-sm text-rose-300 drop-shadow-[0_0_8px_rgba(244,63,94,0.65)]">
+                        &gt; {liveTranscript}
+                      </p>
+                    ) : (
+                      <p className="text-sm font-medium leading-relaxed text-cyan-100/90 drop-shadow-[0_0_12px_rgba(34,211,238,0.45)]">
+                        {ultronMessages[ultronMessages.length - 1]?.content || 'コアをタップして話しかけてください、あき様。'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="hidden flex-col gap-3 lg:col-span-4 lg:flex">
+                  <div className="rounded-2xl border border-cyan-400/40 bg-slate-950/85 p-4 font-mono shadow-[0_0_25px_rgba(6,182,212,0.18)]">
+                    <div className="mb-3 flex items-center justify-between border-b border-cyan-500/20 pb-2 text-xs text-cyan-300">
+                      <span>OPERATOR TELEMETRY</span>
+                      <span className="text-emerald-400">ONLINE</span>
+                    </div>
+                    <div className="space-y-3 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-cyan-400/70">USER</span>
+                        <span className="font-bold text-cyan-100">{session?.nickname || 'MAIZURU STUDENT'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-cyan-400/70">DEPARTMENT</span>
+                        <span className="text-cyan-100">{editDept || '5S / ENGINEERING'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-cyan-400/70">TARGET UNIV</span>
+                        <span className="font-bold text-amber-300">{editTarget || 'TOHOKU UNIV.'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-cyan-400/70">DATABASE</span>
+                        <span className="text-cyan-200">1,650+ ARCHIVES</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 border-t border-cyan-500/20 pt-3">
+                      <div className="mb-1.5 flex justify-between text-[10px] text-cyan-300/80">
+                        <span>NEURAL LINK ACTIVITY</span>
+                        <span>{isListening || isSpeaking ? 'ACTIVE' : 'STANDBY'}</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-cyan-950">
+                        <div className={`h-full rounded-full bg-cyan-400 transition-all duration-500 ${isListening || isSpeaking || ultronLoading ? 'w-11/12 animate-pulse' : 'w-2/3'}`} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative z-10 flex items-center justify-between border-t border-cyan-500/25 pt-2.5 font-mono text-[11px] text-cyan-400/80">
+                <span>MAIZURU KOSEN // HENNYU TACTICAL INTERFACE</span>
+                <span>TAP CORE TO SPEAK OR INTERRUPT</span>
+              </div>
+            </div>
+          ) : (
+            <div className={`flex flex-col overflow-hidden transition-all duration-300 ${hudFullscreen ? 'h-screen w-screen rounded-none bg-slate-950 text-slate-100' : `h-[85vh] w-full rounded-t-2xl sm:h-[660px] sm:max-w-md sm:rounded-2xl ${isDark ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700' : 'bg-white text-slate-900 ring-1 ring-slate-200'} shadow-2xl`}>`}>
             <div className="flex items-center justify-between bg-gradient-to-r from-slate-950 via-indigo-950 to-cyan-950 px-4 py-3 text-white">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/20 ring-1 ring-cyan-400/40">
@@ -2696,6 +2923,7 @@ function CommunityBoard({
               </form>
             </div>
           </div>
+          )}
         </div>
       )}
 
