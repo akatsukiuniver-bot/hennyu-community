@@ -186,7 +186,7 @@ function Reveal({
   );
 }
 
-const FEATURE_SHOWCASE = [
+const getFeatureShowcase = (totalArticles: number) => [
   {
     id: 0,
     tab: '合格体験記・AI判定',
@@ -631,7 +631,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
           </Reveal>
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
-            {FEATURE_SHOWCASE.map((item, idx) => {
+            {featureShowcase.map((item, idx) => {
               const active = activeFeature === idx;
               return (
                 <button
@@ -654,17 +654,17 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
             <div className="grid items-center gap-8 rounded-[2.25rem] bg-white/95 p-6 backdrop-blur-xl sm:p-10 lg:grid-cols-[0.95fr_1.05fr] lg:gap-12">
               <div>
                 <span className="inline-block rounded-full bg-gradient-to-r from-emerald-50 via-sky-50 to-violet-50 px-3.5 py-1 text-[11px] font-extrabold tracking-wider text-slate-800 ring-1 ring-slate-200/80">
-                  {FEATURE_SHOWCASE[activeFeature].kicker}
+                  {featureShowcase[activeFeature].kicker}
                 </span>
                 <h3 className="mt-4 text-xl font-extrabold leading-snug text-slate-950 sm:text-2xl">
-                  {FEATURE_SHOWCASE[activeFeature].title}
+                  {featureShowcase[activeFeature].title}
                 </h3>
                 <p className="mt-4 text-sm leading-7 text-slate-600">
-                  {FEATURE_SHOWCASE[activeFeature].copy}
+                  {featureShowcase[activeFeature].copy}
                 </p>
 
                 <div className="mt-7 grid grid-cols-3 gap-3 border-t border-slate-100 pt-6">
-                  {FEATURE_SHOWCASE[activeFeature].metrics.map((m) => (
+                  {featureShowcase[activeFeature].metrics.map((m) => (
                     <div key={m.label} className="rounded-2xl bg-slate-50/90 p-3.5 ring-1 ring-slate-200/70">
                       <p className="text-[10px] font-bold text-slate-400">{m.label}</p>
                       <p className="mt-1 text-xs font-extrabold text-slate-900 sm:text-sm">{m.value}</p>
