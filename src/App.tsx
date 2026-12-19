@@ -1770,26 +1770,33 @@ function CommunityBoard({
         return { role: m.role === 'assistant' ? 'model' : 'user', parts };
       });
 
-      const model = cachedModelRef.current || 'gemini-3.5-flash-lite';
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': activeKey,
-          },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            tools: [{ googleSearch: {} }],
-            generationConfig: {
-              temperature: 0.5,
-              maxOutputTokens: 950,
-            },
-          }),
-        }
+      const model = cachedModelRef.current || 'gemini-2.5-flash';
+      const candidateModels = [model, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'].filter(
+        (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
       );
+      let res: Response | null = null;
+      for (const m of candidateModels) {
+        res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': activeKey,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: {
+                temperature: 0.5,
+                maxOutputTokens: 950,
+              },
+            }),
+          }
+        );
+        if (res.ok || (res.status !== 429 && res.status !== 404)) break;
+      }
+      if (!res) throw new Error('APIリクエストに失敗しました');
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
