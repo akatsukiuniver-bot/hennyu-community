@@ -1208,6 +1208,10 @@ function CommunityBoard({
   } | null>(null);
   const speechQueueRef = useRef<string[]>([]);
   const isQueueSpeakingRef = useRef(false);
+  const [jarvisVoiceName, setJarvisVoiceName] = useState<'Charon' | 'Fenrir' | 'Orus'>('Charon');
+  const activeAudioCtxRef = useRef<AudioContext | null>(null);
+  const activeAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const ttsGenerationIdRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -1291,18 +1295,135 @@ function CommunityBoard({
   }, [voiceMode]);
 
   const cachedModelRef = useRef<string>('gemini-3.5-flash-lite');
+  const ttsAudioPromiseQueueRef = useRef<Array<Promise<ArrayBuffer | null>>>([]);
+
+  const normalizeJapaneseForSpeech = (raw: string): string => {
+    return raw
+      .replace(/```[sS]*?```/g, '')
+      .replace(/[*#>`-・■【】「」『』（）()]/g, ' ')
+      .replace(/TOEIC/gi, 'トーイック')
+      .replace(/TOEFL/gi, 'トーフル')
+      .replace(/PDF/gi, 'ピーディーエフ')
+      .replace(/HUD/gi, 'ハッド')
+      .replace(/AI/gi, 'エーアイ')
+      .replace(/5S/g, '5エス')
+      .replace(/4S/g, '4エス')
+      .replace(/3S/g, '3エス')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
 
   const stopAllJarvisAudio = () => {
+    ttsGenerationIdRef.current += 1;
     speechQueueRef.current = [];
+    ttsAudioPromiseQueueRef.current = [];
     isQueueSpeakingRef.current = false;
+    try {
+      activeAudioSourceRef.current?.stop();
+      activeAudioSourceRef.current = null;
+    } catch {}
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setIsSpeaking(false);
   };
 
-  const pumpSpeechQueue = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || voiceMuted) {
+  const pcm16ToWavArrayBuffer = (pcmBytes: Uint8Array, sampleRate = 24000): ArrayBuffer => {
+    const buffer = new ArrayBuffer(44 + pcmBytes.length);
+    const view = new DataView(buffer);
+    const writeStr = (offset: number, s: string) => {
+      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + pcmBytes.length, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, pcmBytes.length, true);
+    new Uint8Array(buffer, 44).set(pcmBytes);
+    return buffer;
+  };
+
+  const fetchCinematicVoiceBuffer = async (sentence: string): Promise<ArrayBuffer | null> => {
+    const activeKey = (
+      geminiApiKey ||
+      (typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '' : '')
+    ).trim();
+    if (!activeKey) return null;
+
+    try {
+      const res = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': activeKey,
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `落ち着きのある知的な英国執事風の低音ボイスで、明瞭かつ自然な日本語で話してください: ${sentence}` }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: jarvisVoiceName,
+                  },
+                },
+              },
+            },
+          }),
+        }
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const inlineData = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inlineData?.data) return null;
+
+      const binary = atob(inlineData.data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+      if (inlineData.mimeType && inlineData.mimeType.includes('wav')) {
+        return bytes.buffer;
+      }
+      return pcm16ToWavArrayBuffer(bytes, 24000);
+    } catch {
+      return null;
+    }
+  };
+
+  const playBrowserFallbackPromise = (sentence: string): Promise<void> => {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        resolve();
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(sentence);
+      utter.lang = 'ja-JP';
+      utter.rate = 1.12;
+      utter.pitch = 0.82;
+      const voices = window.speechSynthesis.getVoices();
+      const preferred =
+        voices.find((v) => v.lang.includes('ja') && (v.name.includes('Keita') || v.name.includes('Ichiro') || v.name.includes('Microsoft'))) ||
+        voices.find((v) => v.lang.includes('ja'));
+      if (preferred) utter.voice = preferred;
+      utter.onend = () => resolve();
+      utter.onerror = () => resolve();
+      window.speechSynthesis.speak(utter);
+    });
+  };
+
+  const pumpSpeechQueue = async () => {
+    if (voiceMuted) {
+      ttsAudioPromiseQueueRef.current = [];
       speechQueueRef.current = [];
       isQueueSpeakingRef.current = false;
       setIsSpeaking(false);
@@ -1310,47 +1431,76 @@ function CommunityBoard({
       return;
     }
     if (isQueueSpeakingRef.current) return;
-    const nextChunk = speechQueueRef.current.shift();
-    if (!nextChunk) {
+
+    const nextPromise = ttsAudioPromiseQueueRef.current.shift();
+    const nextText = speechQueueRef.current.shift();
+    if (!nextPromise || !nextText) {
       setIsSpeaking(false);
       if (voiceModeRef.current) {
-        setTimeout(() => startJarvisListening(), 80);
+        setTimeout(() => startJarvisListening(), 120);
       }
       return;
     }
 
+    const genId = ttsGenerationIdRef.current;
     isQueueSpeakingRef.current = true;
     setIsSpeaking(true);
     try { recognitionRef.current?.stop(); } catch {}
 
-    const utter = new SpeechSynthesisUtterance(nextChunk);
-    utter.lang = 'ja-JP';
-    utter.rate = 1.24;
-    utter.pitch = 0.94;
-    const voices = window.speechSynthesis.getVoices();
-    const preferred =
-      voices.find((v) => v.lang.includes('ja') && (v.name.includes('Keita') || v.name.includes('Ichiro') || v.name.includes('Google'))) ||
-      voices.find((v) => v.lang.includes('ja'));
-    if (preferred) utter.voice = preferred;
+    try {
+      const wavBuffer = await nextPromise;
+      if (genId !== ttsGenerationIdRef.current) return;
 
-    utter.onend = () => {
+      if (wavBuffer) {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!activeAudioCtxRef.current) {
+          activeAudioCtxRef.current = new AudioCtx();
+        }
+        const ctx = activeAudioCtxRef.current;
+        if (ctx.state === 'suspended') await ctx.resume();
+
+        const audioBuffer = await ctx.decodeAudioData(wavBuffer.slice(0));
+        if (genId !== ttsGenerationIdRef.current) return;
+
+        await new Promise<void>((resolve) => {
+          const source = ctx.createBufferSource();
+          source.buffer = audioBuffer;
+          // わずかに低音を引き締めてコックピットの存在感を出す
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowshelf';
+          filter.frequency.value = 180;
+          filter.gain.value = 3.5;
+
+          source.connect(filter);
+          filter.connect(ctx.destination);
+          activeAudioSourceRef.current = source;
+          source.onended = () => {
+            activeAudioSourceRef.current = null;
+            resolve();
+          };
+          source.start(0);
+        });
+      } else {
+        await playBrowserFallbackPromise(nextText);
+      }
+    } catch {
+      if (genId === ttsGenerationIdRef.current) {
+        await playBrowserFallbackPromise(nextText);
+      }
+    }
+
+    if (genId === ttsGenerationIdRef.current) {
       isQueueSpeakingRef.current = false;
       pumpSpeechQueue();
-    };
-    utter.onerror = () => {
-      isQueueSpeakingRef.current = false;
-      pumpSpeechQueue();
-    };
-    window.speechSynthesis.speak(utter);
+    }
   };
 
   const enqueueJarvisSentence = (sentence: string) => {
-    const clean = sentence
-      .replace(/[*#>`-・■【】]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!clean) return;
+    const clean = normalizeJapaneseForSpeech(sentence);
+    if (!clean || clean.length < 2) return;
+    // テキスト到着と同時にバックグラウンドで音声合成を並列スタート（待ち時間を隠蔽）
     speechQueueRef.current.push(clean);
+    ttsAudioPromiseQueueRef.current.push(fetchCinematicVoiceBuffer(clean));
     pumpSpeechQueue();
   };
 
@@ -1529,8 +1679,8 @@ function CommunityBoard({
       const isVoiceOrHud = speakReply || voiceModeRef.current || hudFullscreen;
 
       const systemPrompt = [
-        'あなたは舞鶴高専の大学編入専門AI「JARVIS（OPEN ULTRON）」です。',
-        '映画のJARVISのように知的でテンポよく、短く鋭い日本語で応答してください。',
+        'あなたはアイアンマンの人工知能J.A.R.V.I.S.（ジャービス）をモデルにした、舞鶴高専の大学編入専属アシスタントです。',
+        '【話し方の厳格ルール】常に品格のある落ち着いた敬語（「〜でございます」「〜をお勧めいたします」「〜いたしましょうか」）で話してください。タメ口（「〜だな」「〜くれ」「〜しよう」）は絶対に使用しないでください。ユーザーのことは「あき様」と呼んでください。',
         `ユーザー: ${session?.nickname || 'あき'} / 学科: ${editDept || '5S'} / 志望校: ${editTarget || '東北大学'}`,
         boardSummary ? `掲示板データ:\n${boardSummary}` : '',
         activeCtx ? `選択中の投稿:\n${activeCtx}` : '',
@@ -2389,6 +2539,19 @@ function CommunityBoard({
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const order: Array<'Charon' | 'Fenrir' | 'Orus'> = ['Charon', 'Fenrir', 'Orus'];
+                      const next = order[(order.indexOf(jarvisVoiceName) + 1) % order.length];
+                      setJarvisVoiceName(next);
+                      playJarvisChime();
+                    }}
+                    title="JARVISの声質を切り替え（Charon: 執事低音 / Fenrir: 重厚 / Orus: クール）"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-950/50 px-3 py-1.5 font-mono text-xs font-bold text-amber-200 transition hover:bg-amber-900/60"
+                  >
+                    <span>VOICE: {jarvisVoiceName.toUpperCase()}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => toggleJarvisCamera()}
