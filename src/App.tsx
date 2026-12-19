@@ -1215,24 +1215,38 @@ function CommunityBoard({
     }
   }, [voiceMode]);
 
-  const speakJarvis = (text: string) => {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const cachedModelRef = useRef<string>('gemini-2.5-flash');
+
+  const stopAllJarvisAudio = () => {
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+      } catch {}
+      audioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
+
+  const speakWithBrowserFallback = (cleanText: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || voiceMuted) {
       if (voiceModeRef.current) startJarvisListening();
       return;
     }
     window.speechSynthesis.cancel();
-    const cleanText = text
-      .replace(/[*#>`]/g, '')
-      .replace(/\n+/g, '。')
-      .slice(0, 450);
     const utter = new SpeechSynthesisUtterance(cleanText);
     utter.lang = 'ja-JP';
-    utter.rate = 1.08;
-    utter.pitch = 0.88;
+    utter.rate = 1.18;
+    utter.pitch = 0.95;
     const voices = window.speechSynthesis.getVoices();
-    const jpVoice = voices.find((v) => v.lang.includes('ja') && (v.name.includes('Ichiro') || v.name.includes('Keita') || v.name.includes('Male')))
-      || voices.find((v) => v.lang.includes('ja'));
-    if (jpVoice) utter.voice = jpVoice;
+    const naturalVoice =
+      voices.find((v) => v.lang.includes('ja') && (v.name.includes('Google') || v.name.includes('Nanami') || v.name.includes('Keita'))) ||
+      voices.find((v) => v.lang.includes('ja'));
+    if (naturalVoice) utter.voice = naturalVoice;
 
     utter.onstart = () => {
       setIsSpeaking(true);
@@ -1241,7 +1255,7 @@ function CommunityBoard({
     utter.onend = () => {
       setIsSpeaking(false);
       if (voiceModeRef.current) {
-        setTimeout(() => startJarvisListening(), 250);
+        setTimeout(() => startJarvisListening(), 120);
       }
     };
     utter.onerror = () => {
@@ -1249,6 +1263,91 @@ function CommunityBoard({
       if (voiceModeRef.current) startJarvisListening();
     };
     window.speechSynthesis.speak(utter);
+  };
+
+  const speakJarvis = async (text: string) => {
+    if (voiceMuted) {
+      if (voiceModeRef.current) startJarvisListening();
+      return;
+    }
+    stopAllJarvisAudio();
+    const cleanText = text
+      .replace(/[*#>`-・■【】]/g, '')
+      .replace(/\n+/g, '。')
+      .replace(/。+/g, '。')
+      .trim()
+      .slice(0, 320);
+
+    if (!cleanText) return;
+
+    const activeKey = (
+      geminiApiKey ||
+      (typeof window !== 'undefined' ? window.localStorage.getItem('hennyu_custom_gemini_api_key_v1') || '' : '')
+    ).trim();
+
+    // Gemini ネイティブ音声（人間の抑揚）を試行し、非対応なら即座に高速ブラウザ音声へフォールバック
+    if (activeKey) {
+      try {
+        setIsSpeaking(true);
+        try { recognitionRef.current?.stop(); } catch {}
+        const ttsRes = await fetch(
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': activeKey,
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `以下のセリフを、知的で落ち着いた執事・相棒AI「JARVIS」として、自然な間と抑揚のある日本語で話してください。前置きは不要です：\n${cleanText}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: 'Charon',
+                    },
+                  },
+                },
+              },
+            }),
+          }
+        );
+
+        if (ttsRes.ok) {
+          const ttsData = await ttsRes.json();
+          const inlineData = ttsData?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData)?.inlineData;
+          if (inlineData?.data) {
+            const mime = inlineData.mimeType || 'audio/wav';
+            const audio = new Audio(`data:${mime};base64,${inlineData.data}`);
+            audioRef.current = audio;
+            audio.onended = () => {
+              setIsSpeaking(false);
+              audioRef.current = null;
+              if (voiceModeRef.current) {
+                setTimeout(() => startJarvisListening(), 100);
+              }
+            };
+            audio.onerror = () => {
+              setIsSpeaking(false);
+              speakWithBrowserFallback(cleanText);
+            };
+            await audio.play();
+            return;
+          }
+        }
+      } catch {}
+    }
+
+    speakWithBrowserFallback(cleanText);
   };
 
   const executeVoiceCommand = (spoken: string): string | null => {
@@ -1284,7 +1383,7 @@ function CommunityBoard({
       return;
     }
     try { recognitionRef.current?.stop(); } catch {}
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    stopAllJarvisAudio();
 
     const rec = new SpeechRec();
     rec.lang = 'ja-JP';
@@ -1426,8 +1525,9 @@ function CommunityBoard({
         '3. フィルタ解除: {"type": "reset_filter"}',
         '4. 新規投稿の下書き自動入力: {"type": "draft_post", "title": "投稿タイトル", "body": "本文テキスト"}',
         '',
-        '【回答スタイル】',
-        '- 音声読み上げにも自然に通るよう、簡潔かつ核心を突いた日本語で答えること（200〜400文字程度を目安に、必要な時だけ詳細化）。',
+        (speakReply || voiceModeRef.current)
+          ? '【重要：リアルタイム音声会話モード】今は声でテンポよく掛け合いをしています。箇条書き・記号・見出しは一切使わず、親しみと知性のある話し言葉で2〜3文（100〜150文字以内）に凝縮して返答し、最後に自然な問いかけを1つ添えて会話を続けてください。'
+          : '【回答スタイル】簡潔かつ核心を突いた日本語で、見やすく整理して答えること。',
         '- 模擬面接や口頭試問を求められたら、面接官役として1問ずつ鋭い質問を投げかけ、ユーザーの回答に対して具体的な改善点をフィードバックすること。',
       ]
         .filter(Boolean)
@@ -1438,8 +1538,8 @@ function CommunityBoard({
         parts: [{ text: m.content.replace(/^🎙️\s*/, '') }],
       }));
 
-      let models = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
-      try {
+      let models = [cachedModelRef.current, 'gemini-2.5-flash', 'gemini-2.0-flash'];
+      if (cachedModelRef.current === 'gemini-2.5-flash') try {
         const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
           headers: { 'x-goog-api-key': activeKey },
         });
@@ -1465,7 +1565,7 @@ function CommunityBoard({
           const flash = valid.filter((n: string) => n.includes('flash')).reverse();
           const pro = valid.filter((n: string) => n.includes('pro')).reverse();
           const combined = [...new Set([...flash, ...pro, ...valid])];
-          if (combined.length > 0) models = combined.slice(0, 4);
+          if (combined.length > 0) { models = combined.slice(0, 4); cachedModelRef.current = models[0]; }
         }
       } catch {}
 
