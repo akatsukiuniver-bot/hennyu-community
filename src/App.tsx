@@ -191,10 +191,10 @@ const getFeatureShowcase = (totalArticles: number) => [
     id: 0,
     tab: '合格体験記・AI判定',
     kicker: '01 / ARCHIVE & PREDICTION',
-    title: '1,670件超の合格体験記と、あなたの現在地からの合格可能性',
+    title: `${totalArticles.toLocaleString()}件の合格体験記と、あなたの現在地からの合格可能性`,
     copy: 'ZENPEN・note・オンライン編入学院から毎日自動収集される合格体験記を大学・学科別に横断検索。さらにあなたのTOEIC・席次・平均点を入力すると、志望校ごとの合格判定と試験日までの残り日数をリアルタイムに算出します。',
     metrics: [
-      { label: '収録体験記', value: '1,677件+' },
+      { label: '収録体験記', value: `${totalArticles.toLocaleString()}件` },
       { label: '更新頻度', value: '毎日自動' },
       { label: '対応志望校', value: '国公立・難関大' },
     ],
@@ -238,26 +238,6 @@ const getFeatureShowcase = (totalArticles: number) => [
 ] as const;
 
 export default function App() {
-  const [autoCollectedCount, setAutoCollectedCount] = useState<number>(12);
-  const BASE_ARTICLE_COUNT = 1639;
-  const totalArticleCount = BASE_ARTICLE_COUNT + autoCollectedCount;
-  const featureShowcase = getFeatureShowcase(totalArticleCount);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('https://raw.githubusercontent.com/akatsukiuniver-bot/hennyu-v2/main/public/latest-articles.json', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data && typeof data.count === 'number') {
-          setAutoCollectedCount(data.count);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const [session, setSession] = useState<SchoolSession | null>(null);
   const [booting, setBooting] = useState(true);
 
@@ -353,6 +333,26 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (session: SchoolSessio
   }, []);
 
   // 機能プレビューの選択タブ
+  const [autoCollectedCount, setAutoCollectedCount] = useState<number>(12);
+  const BASE_ARTICLE_COUNT = 1639;
+  const totalArticleCount = BASE_ARTICLE_COUNT + autoCollectedCount;
+  const featureShowcase = getFeatureShowcase(totalArticleCount);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('https://raw.githubusercontent.com/akatsukiuniver-bot/hennyu-v2/main/public/latest-articles.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.count === 'number') {
+          setAutoCollectedCount(data.count);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [activeFeature, setActiveFeature] = useState(0);
 
   const preview = useMemo(() => validateAcademicEmail(emailInput), [emailInput]);
