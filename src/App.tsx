@@ -1185,8 +1185,8 @@ function CommunityBoard({
           messages: nextMsgs.slice(-8),
           profile: {
             nickname: session?.nickname,
-            dept: session?.dept,
-            targetUniv: session?.targetUniv,
+            dept: editDept,
+            targetUniv: editTarget,
           },
           postContext: activeCtx,
         }),
